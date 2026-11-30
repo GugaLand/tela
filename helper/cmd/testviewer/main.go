@@ -18,6 +18,8 @@ import (
 	"github.com/pion/webrtc/v4"
 )
 
+var freezeAfter time.Duration
+
 type result struct {
 	id         int
 	firstFrame time.Duration
@@ -32,7 +34,9 @@ func main() {
 	url := flag.String("url", "ws://10.147.18.62:47800/ws", "endereço de sinalização")
 	n := flag.Int("n", 1, "número de espectadores simultâneos")
 	dur := flag.Duration("t", 10*time.Second, "duração")
+	freeze := flag.Duration("freeze", 0, "espectador 1 para de ler o vídeo depois desse tempo (simula PC/rede travada)")
 	flag.Parse()
+	freezeAfter = *freeze
 
 	var wg sync.WaitGroup
 	results := make([]*result, *n)
@@ -75,6 +79,10 @@ func run(url string, dur time.Duration, res *result) error {
 		var pkt rtp.Packet
 		buf := make([]byte, 1600)
 		for {
+			if res.id == 1 && freezeAfter > 0 && time.Since(start) > freezeAfter {
+				log.Printf("[1] travando de propósito")
+				select {} // nunca mais lê: o buffer dele enche
+			}
 			n, _, err := t.Read(buf)
 			if err != nil {
 				return

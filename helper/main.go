@@ -4,13 +4,17 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"flag"
 	"fmt"
+	"io"
 	"log"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -43,32 +47,83 @@ func exeDir() string {
 	return filepath.Dir(exe)
 }
 
+// Uso:
+//
+//	tela-helper [serve] [flags]   transmite (padrão)
+//	tela-helper discover [-peers ip1,ip2]   lista quem está ao vivo (JSON no stdout)
+//	tela-helper firewall          cria as regras do firewall do Windows (pede UAC)
+//	tela-helper firewall-check    sai com código 0 se as regras já existem
 func main() {
-	var (
-		monitorIdx = flag.Int("monitor", 0, "índice do monitor")
-		res        = flag.Int("res", 1080, "altura de saída: 720, 1080, 1440 ou 0 (fonte)")
-		fps        = flag.Int("fps", 60, "quadros por segundo: 15, 30 ou 60")
-		port       = flag.Int("port", defaultPort, "porta TCP (sinalização) e UDP (mídia)")
-		encoder    = flag.String("encoder", "auto", "auto, nvenc, amf, qsv, *-copy ou x264")
-		ipFlag     = flag.String("ip", "", "IP ZeroTier manual (se a detecção automática falhar)")
-		ffmpegPath = flag.String("ffmpeg", "", "caminho do ffmpeg.exe (padrão: ao lado do helper)")
-		name       = flag.String("name", "", "nome de quem transmite")
-	)
-	flag.Parse()
 	log.SetFlags(log.Ltime | log.Lmicroseconds)
 	log.SetOutput(os.Stderr)
+	killChildrenWithMe()
 
-	// Prioridade baixa: o jogo vem primeiro.
-	windows.SetPriorityClass(windows.CurrentProcess(), windows.BELOW_NORMAL_PRIORITY_CLASS)
-
-	ff := *ffmpegPath
-	if ff == "" {
-		ff = filepath.Join(exeDir(), "ffmpeg.exe")
+	cmd := "serve"
+	args := os.Args[1:]
+	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+		cmd, args = args[0], args[1:]
 	}
+	fs := flag.NewFlagSet(cmd, flag.ExitOnError)
+	port := fs.Int("port", defaultPort, "porta TCP (sinalização) e UDP (mídia)")
+	ipFlag := fs.String("ip", "", "IP ZeroTier manual (se a detecção automática falhar)")
+	watchStdin := fs.Bool("stdin", false, "encerrar quando o stdin fechar (processo pai morreu)")
 
+	switch cmd {
+	case "firewall-check":
+		fs.Parse(args)
+		if firewallOK() {
+			os.Exit(0)
+		}
+		os.Exit(1)
+	case "firewall-apply": // já elevado (chamado por "firewall")
+		fs.Parse(args)
+		if err := firewallApply(*port); err != nil {
+			log.Fatal(err)
+		}
+		return
+	case "firewall":
+		fs.Parse(args)
+		if err := firewallSetup(*port); err != nil {
+			emit("firewall", map[string]any{"ok": false, "detail": err.Error()})
+			os.Exit(1)
+		}
+		emit("firewall", map[string]any{"ok": true})
+		return
+	case "discover":
+		peers := fs.String("peers", "", "IPs extras separados por vírgula (digitados à mão)")
+		fs.Parse(args)
+		ctx := mainContext(*watchStdin)
+		zt := zerotierOrDie(*ipFlag)
+		var extra []string
+		if *peers != "" {
+			extra = strings.Split(*peers, ",")
+		}
+		if err := runDiscover(ctx, zt, extra); err != nil {
+			log.Fatal(err)
+		}
+		return
+	case "serve":
+		serve(fs, args, port, ipFlag, watchStdin)
+	default:
+		log.Fatalf("comando desconhecido: %s", cmd)
+	}
+}
+
+func mainContext(watchStdin bool) context.Context {
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
+	if watchStdin {
+		go func() {
+			io.Copy(io.Discard, os.Stdin)
+			cancel()
+		}()
+	}
+	return ctx
+}
+
+func zerotierOrDie(manualIP string) []ZTAddr {
 	var zt []ZTAddr
-	if *ipFlag != "" {
-		zt = manualZT(*ipFlag)
+	if manualIP != "" {
+		zt = manualZT(manualIP)
 	} else {
 		var err error
 		zt, err = findZeroTier()
@@ -83,6 +138,35 @@ func main() {
 	for _, z := range zt {
 		log.Printf("ZeroTier: %s %s (%s)", z.IP, z.Net, z.IfName)
 	}
+	return zt
+}
+
+func randomID() string {
+	b := make([]byte, 6)
+	rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+func serve(fs *flag.FlagSet, args []string, port *int, ipFlag *string, watchStdin *bool) {
+	var (
+		monitorIdx = fs.Int("monitor", 0, "índice do monitor")
+		res        = fs.Int("res", 1080, "altura de saída: 720, 1080, 1440 ou 0 (fonte)")
+		fps        = fs.Int("fps", 60, "quadros por segundo: 15, 30 ou 60")
+		encoder    = fs.String("encoder", "auto", "auto, nvenc, amf, qsv, *-copy ou x264")
+		ffmpegPath = fs.String("ffmpeg", "", "caminho do ffmpeg.exe (padrão: ao lado do helper)")
+		name       = fs.String("name", "", "nome de quem transmite")
+		title      = fs.String("title", "", "o que está sendo transmitido (ex.: \"Tela inteira\")")
+	)
+	fs.Parse(args)
+
+	// Prioridade baixa: o jogo vem primeiro.
+	windows.SetPriorityClass(windows.CurrentProcess(), windows.BELOW_NORMAL_PRIORITY_CLASS)
+
+	ff := *ffmpegPath
+	if ff == "" {
+		ff = filepath.Join(exeDir(), "ffmpeg.exe")
+	}
+	zt := zerotierOrDie(*ipFlag)
 
 	mons := listMonitors()
 	if *monitorIdx < 0 || *monitorIdx >= len(mons) {
@@ -113,9 +197,15 @@ func main() {
 	if *name == "" {
 		*name = hostname
 	}
-	b.info = func() any {
-		return map[string]any{"name": *name, "width": params.Width, "height": params.Height, "fps": params.FPS, "viewers": b.ViewerCount()}
+	if *title == "" {
+		*title = "Tela inteira"
 	}
+	id := randomID()
+	announce := func() Announcement {
+		return Announcement{ID: id, Name: *name, Title: *title, Port: *port,
+			Width: params.Width, Height: params.Height, FPS: params.FPS, Viewers: b.ViewerCount()}
+	}
+	b.info = func() any { return announce() }
 
 	ctl := &encoderCtl{ffmpeg: ff, spec: spec, params: params, b: b}
 	b.onViewerCount = func(n int) {
@@ -124,11 +214,17 @@ func main() {
 		ctl.setViewers(n)
 	}
 
-	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
-	defer cancel()
+	ctx := mainContext(*watchStdin)
 	if err := b.serveHTTP(ctx, zt, *port, nil); err != nil {
 		emit("error", map[string]any{"code": "network", "detail": err.Error()})
 		log.Fatal(err)
+	}
+	if err := runResponder(ctx, zt, announce); err != nil {
+		emit("error", map[string]any{"code": "network", "detail": err.Error()})
+		log.Fatal(err)
+	}
+	if !firewallOK() {
+		emit("firewall", map[string]any{"ok": false})
 	}
 	ips := []string{}
 	for _, z := range zt {
