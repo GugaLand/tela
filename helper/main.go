@@ -279,7 +279,7 @@ func serve(fs *flag.FlagSet, args []string, port *int, ipFlag *string, watchStdi
 		ctl.reconfigure(r)
 		emitQuality(r, level, reason)
 	})
-	ctl.onSpeed = q.EncoderSpeed
+	ctl.onLag = q.EncoderLag
 	log.Printf("escada de qualidade: %v", ladder)
 
 	// Áudio: só do app da janela (modo aplicativo) ou de todos os apps menos os

@@ -112,7 +112,9 @@ func newBroadcaster(zt []ZTAddr, icePort int) (*Broadcaster, error) {
 	se.SetICEMulticastDNSMode(ice.MulticastDNSModeDisabled)
 	var muxes []ice.UDPMux
 	for _, z := range zt {
-		conn, err := net.ListenUDP("udp4", &net.UDPAddr{IP: z.IP, Port: icePort})
+		conn, err := retryListen(func() (*net.UDPConn, error) {
+			return net.ListenUDP("udp4", &net.UDPAddr{IP: z.IP, Port: icePort})
+		})
 		if err != nil {
 			return nil, fmt.Errorf("porta UDP %d em %s: %w", icePort, z.IP, err)
 		}
@@ -194,6 +196,20 @@ func (b *Broadcaster) ViewerCount() int {
 }
 
 var viewerSeq atomic.Int64
+
+// retryListen tenta abrir a porta por até 3 s: ao parar e transmitir de novo
+// logo em seguida, o helper anterior ainda pode estar soltando a porta.
+func retryListen[T any](open func() (T, error)) (T, error) {
+	var v T
+	var err error
+	for i := 0; i < 15; i++ {
+		if v, err = open(); err == nil {
+			return v, nil
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	return v, err
+}
 
 var upgrader = websocket.Upgrader{CheckOrigin: func(r *http.Request) bool { return true }}
 
@@ -395,7 +411,7 @@ func (b *Broadcaster) serveHTTP(ctx context.Context, zt []ZTAddr, port int, extr
 	var servers []*http.Server
 	for _, z := range zt {
 		addr := net.JoinHostPort(z.IP.String(), fmt.Sprint(port))
-		ln, err := net.Listen("tcp4", addr)
+		ln, err := retryListen(func() (net.Listener, error) { return net.Listen("tcp4", addr) })
 		if err != nil {
 			return fmt.Errorf("escutar %s: %w", addr, err)
 		}

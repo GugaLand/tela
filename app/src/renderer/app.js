@@ -68,10 +68,12 @@ function renderLive() {
 window.tela.onLive((list) => {
   state.live = list || [];
   renderLive();
-  if (state.watching) {
-    const cur = state.live.find((a) => a.id === state.watching.entry.id);
-    if (cur) state.watching.entry = cur;
+  // Atualiza os dados das transmissões que estão sendo assistidas.
+  for (const s of sessions) {
+    const cur = state.live.find((a) => a.id === s.entry.id);
+    if (cur) s.entry = cur;
   }
+  if (isWatching()) renderAddButton();
 });
 window.tela.onNetwork((n) => { $('#net-warning').hidden = n.ok; });
 
@@ -252,49 +254,179 @@ const QUALITY_WARN = {
 
 window.tela.onBroadcast((b) => { state.broadcast = b; renderBroadcast(); });
 
-// ---------- Assistir ----------
-const video = $('#video');
+// ---------- Assistir (uma ou várias transmissões) ----------
+// Cada transmissão assistida é uma "sessão" com o próprio quadro na grade.
+// Só o áudio da sessão escolhida toca (clique no quadro para escolher).
+const sessions = [];
+let audioId = null;
+const tilesEl = $('#tiles');
 
+const SPEAKER = '<svg class="on" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg>'
+  + '<svg class="off" viewBox="0 0 24 24"><path d="M16.5 12A4.5 4.5 0 0 0 14 8v2.2l2.5 2.5V12zM19 12c0 .9-.2 1.8-.5 2.6l1.5 1.5A9 9 0 0 0 14 3.2v2.1A7 7 0 0 1 19 12zM4.3 3 3 4.3 7.7 9H3v6h4l5 5v-6.7l4.3 4.3c-.7.5-1.4.9-2.3 1.1v2.1a9 9 0 0 0 3.7-1.8L19.7 21 21 19.7 4.3 3zM12 4 9.9 6.1 12 8.2V4z"/></svg>';
+const CLOSE = '<svg viewBox="0 0 24 24"><path d="M18.4 4.2 12 10.6 5.6 4.2 4.2 5.6 10.6 12l-6.4 6.4 1.4 1.4 6.4-6.4 6.4 6.4 1.4-1.4-6.4-6.4 6.4-6.4z"/></svg>';
+
+function isWatching() { return sessions.length > 0; }
+
+// Clicou numa transmissão na tela inicial: começa a assistir só ela.
 function watch(entry) {
   stopWatching();
-  const w = { entry, ws: null, pc: null, closed: false, retries: 0, connected: false, blackChecks: 0 };
-  state.watching = w;
-  $('#watch-name').textContent = entry.name;
-  $('#watch-title').textContent = entry.title;
-  setAvatar($('#watch-avatar'), entry.name);
-  $('#watch-hint').hidden = true;
-  setStatus('Conectando…');
   show('watch');
-  connect(w, 0);
-  w.blackTimer = setInterval(() => checkBlack(w), 2000);
+  addSession(entry);
 }
 
-function setStatus(text, ended) {
-  $('#watch-status-text').textContent = text || '';
-  $('#watch-status').classList.toggle('active', !!text);
-  $('#watch-status').classList.toggle('ended', !!ended);
+function buildTile(s) {
+  const tile = el('div', 'tile');
+  s.video = el('video'); s.video.autoplay = true; s.video.playsInline = true; s.video.muted = true;
+  s.audio = el('audio'); s.audio.autoplay = true;
+  s.status = el('div', 'tile-status active');
+  s.status.append(el('div', 'spinner'), el('span', null, 'Conectando…'));
+  s.hint = el('div', 'tile-hint'); s.hint.hidden = true;
+
+  const label = el('div', 'tile-label');
+  const spk = el('span', 'tile-audio'); spk.innerHTML = SPEAKER; spk.title = 'Som desta transmissão';
+  const av = el('span', 'avatar small'); setAvatar(av, s.entry.name);
+  s.nameEl = el('span', 'tile-name', s.entry.name);
+  s.titleEl = el('span', 'tile-title', s.entry.title);
+  const close = el('button', 'tile-close'); close.innerHTML = CLOSE; close.title = 'Parar de assistir esta';
+  close.addEventListener('click', (e) => { e.stopPropagation(); removeSession(s); });
+  label.append(spk, av, s.nameEl, s.titleEl, close);
+
+  s.info = el('div', 'tile-info'); s.info.hidden = !infoOpen;
+  s.info.innerHTML = '<div><span>Quadros por segundo</span><b class="i-fps">–</b></div>'
+    + '<div><span>Resolução</span><b class="i-res">–</b></div><div><span>Ping</span><b class="i-ping">–</b></div>';
+
+  tile.append(s.video, s.audio, s.status, s.hint, label, s.info);
+  tile.addEventListener('click', () => selectAudio(s));
+  tile.addEventListener('dblclick', toggleFullscreen);
+  s.video.addEventListener('playing', () => setTileStatus(s, ''));
+  return tile;
 }
 
-function connect(w, ipIndex) {
-  if (w.closed) return;
-  const ips = w.entry.ips && w.entry.ips.length ? w.entry.ips : [w.entry.ip];
+function setTileStatus(s, text, ended) {
+  s.status.querySelector('span').textContent = text || '';
+  s.status.classList.toggle('active', !!text);
+  s.status.classList.toggle('ended', !!ended);
+}
+
+function addSession(entry) {
+  if (sessions.some((x) => x.entry.id === entry.id)) return;
+  const s = { entry, ws: null, pc: null, closed: false, retries: 0, connected: false, blackChecks: 0 };
+  s.tile = buildTile(s);
+  sessions.push(s);
+  tilesEl.append(s.tile);
+  if (!audioId) audioId = entry.id;
+  layout();
+  applyVolume();
+  connect(s, 0);
+  s.blackTimer = setInterval(() => checkBlack(s), 2000);
+}
+
+function removeSession(s) {
+  const i = sessions.indexOf(s);
+  if (i < 0) return;
+  s.closed = true;
+  clearInterval(s.blackTimer);
+  try { s.ws && s.ws.close(); } catch {}
+  try { s.pc && s.pc.close(); } catch {}
+  s.video.srcObject = null;
+  s.audio.srcObject = null;
+  s.tile.remove();
+  sessions.splice(i, 1);
+  if (audioId === s.entry.id) audioId = sessions.length ? sessions[0].entry.id : null;
+  if (!sessions.length) {
+    hide('watch');
+    $('#add-menu').hidden = true;
+    window.tela.setFullscreen(false);
+    return;
+  }
+  layout();
+  applyVolume();
+}
+
+function stopWatching() {
+  while (sessions.length) removeSession(sessions[sessions.length - 1]);
+}
+
+function selectAudio(s) {
+  if (audioId === s.entry.id) return;
+  audioId = s.entry.id;
+  layout();
+  applyVolume();
+}
+
+// Grade: 1 = tela toda, 2 = lado a lado, 3–4 = 2×2, e assim por diante.
+function layout() {
+  const n = sessions.length;
+  const cols = Math.ceil(Math.sqrt(n));
+  const rows = Math.ceil(n / cols);
+  tilesEl.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+  tilesEl.style.gridTemplateRows = `repeat(${rows}, 1fr)`;
+  tilesEl.classList.toggle('single', n === 1);
+  $('#watch').classList.toggle('multi', n > 1);
+  $('#watch-single').hidden = n !== 1;
+  $('#watch-multi').hidden = n === 1;
+  if (n === 1) {
+    const e = sessions[0].entry;
+    $('#watch-name').textContent = e.name;
+    $('#watch-title').textContent = e.title;
+    setAvatar($('#watch-avatar'), e.name);
+  }
+  for (const s of sessions) s.tile.classList.toggle('audio-on', s.entry.id === audioId);
+  renderAddButton();
+}
+
+// "Assistir mais": outras transmissões ao vivo que ainda não estão na grade.
+function othersLive() {
+  return state.live.filter((a) => !a.self && !sessions.some((s) => s.entry.id === a.id));
+}
+function renderAddButton() {
+  const others = othersLive();
+  $('#btn-add').disabled = others.length === 0;
+  $('#btn-add').title = others.length ? 'Assistir mais alguém ao mesmo tempo' : 'Ninguém mais está ao vivo agora';
+  if (!others.length) $('#add-menu').hidden = true;
+  if (!$('#add-menu').hidden) renderAddMenu();
+}
+function renderAddMenu() {
+  const menu = $('#add-menu');
+  menu.textContent = '';
+  for (const a of othersLive()) {
+    const item = el('button', 'add-item');
+    const av = el('span', 'avatar small'); setAvatar(av, a.name);
+    const t = el('span', 'an');
+    t.append(el('b', null, a.name), el('span', null, a.title));
+    item.append(av, t);
+    item.addEventListener('click', () => { menu.hidden = true; addSession(a); });
+    menu.append(item);
+  }
+}
+$('#btn-add').addEventListener('click', (e) => {
+  e.stopPropagation();
+  const menu = $('#add-menu');
+  menu.hidden = !menu.hidden;
+  if (!menu.hidden) renderAddMenu();
+});
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('.add-wrap')) $('#add-menu').hidden = true;
+});
+
+function connect(s, ipIndex) {
+  if (s.closed) return;
+  const ips = s.entry.ips && s.entry.ips.length ? s.entry.ips : [s.entry.ip];
   const ip = ips[ipIndex % ips.length];
-  const ws = new WebSocket(`ws://${ip}:${w.entry.port}/ws`);
+  const ws = new WebSocket(`ws://${ip}:${s.entry.port}/ws`);
   const pc = new RTCPeerConnection({ iceServers: [] });
-  w.ws = ws; w.pc = pc;
+  s.ws = ws; s.pc = pc;
 
   pc.ontrack = (e) => {
     // Vídeo e áudio chegam em "streams" separados: a imagem não espera o som.
     try { e.receiver.jitterBufferTarget = 0; } catch {}
-    if (e.track.kind === 'video') video.srcObject = new MediaStream([e.track]);
-    else audio.srcObject = new MediaStream([e.track]);
+    if (e.track.kind === 'video') s.video.srcObject = new MediaStream([e.track]);
+    else s.audio.srcObject = new MediaStream([e.track]);
   };
   pc.onconnectionstatechange = () => {
-    if (pc.connectionState === 'connected') { w.connected = true; w.retries = 0; }
+    if (pc.connectionState === 'connected') { s.connected = true; s.retries = 0; }
     if (pc.connectionState === 'failed') ws.close();
   };
-  video.onplaying = () => setStatus('');
-
   ws.onmessage = async (ev) => {
     const msg = JSON.parse(ev.data);
     if (msg.type === 'offer') {
@@ -307,17 +439,17 @@ function connect(w, ipIndex) {
   };
   ws.onclose = () => {
     pc.close();
-    if (w.closed || w !== state.watching) return;
-    const stillLive = state.live.some((a) => a.id === w.entry.id);
-    w.retries++;
-    if (!stillLive && w.retries > 2) {
-      setStatus('A transmissão terminou.', true);
-      video.srcObject = null;
-      setTimeout(() => { if (state.watching === w) stopWatching(); }, 2500);
+    if (s.closed) return;
+    const stillLive = state.live.some((a) => a.id === s.entry.id);
+    s.retries++;
+    if (!stillLive && s.retries > 2) {
+      setTileStatus(s, 'A transmissão terminou.', true);
+      s.video.srcObject = null;
+      setTimeout(() => removeSession(s), 2500);
       return;
     }
-    setStatus(w.connected ? 'Reconectando…' : 'Conectando…');
-    setTimeout(() => connect(w, ipIndex + 1), 1500);
+    setTileStatus(s, s.connected ? 'Reconectando…' : 'Conectando…');
+    setTimeout(() => connect(s, ipIndex + 1), 1500);
   };
 }
 
@@ -330,16 +462,17 @@ function wantStereo(sdp) {
     params.includes('stereo=1') ? line : `a=fmtp:${pt} ${params};stereo=1;sprop-stereo=1`);
 }
 
-// Volume e mudo (lembrados entre aberturas).
-const audio = $('#audio');
+// Volume e mudo (lembrados entre aberturas). Só a sessão escolhida toca.
 const vol = $('#volume');
 function applyVolume() {
   const v = Number(localStorage.getItem('volume') ?? 100);
-  const muted = localStorage.getItem('muted') === '1';
+  const muted = localStorage.getItem('muted') === '1' || v === 0;
   vol.value = v;
-  audio.volume = v / 100;
-  audio.muted = muted || v === 0;
-  $('#watch').classList.toggle('muted', audio.muted);
+  for (const s of sessions) {
+    s.audio.volume = v / 100;
+    s.audio.muted = muted || s.entry.id !== audioId;
+  }
+  $('#watch').classList.toggle('muted', muted);
 }
 vol.addEventListener('input', () => {
   localStorage.setItem('volume', vol.value);
@@ -347,92 +480,80 @@ vol.addEventListener('input', () => {
   applyVolume();
 });
 $('#btn-mute').addEventListener('click', () => {
-  const muted = !audio.muted;
+  const muted = !$('#watch').classList.contains('muted');
   localStorage.setItem('muted', muted ? '1' : '0');
   if (!muted && Number(vol.value) === 0) localStorage.setItem('volume', '50');
   applyVolume();
 });
 applyVolume();
 
-function stopWatching() {
-  const w = state.watching;
-  if (!w) return;
-  w.closed = true;
-  clearInterval(w.blackTimer);
-  try { w.ws && w.ws.close(); } catch {}
-  try { w.pc && w.pc.close(); } catch {}
-  video.srcObject = null;
-  audio.srcObject = null;
-  state.watching = null;
-  hide('watch');
-  window.tela.setFullscreen(false);
-}
-
 // Tela preta por muito tempo (comum em jogos em tela cheia exclusiva): mostra uma dica.
 const probe = document.createElement('canvas');
 probe.width = 32; probe.height = 18;
-function checkBlack(w) {
-  if (video.readyState < 2 || !video.videoWidth) return;
+function checkBlack(s) {
+  const v = s.video;
+  if (v.readyState < 2 || !v.videoWidth) return;
   const ctx = probe.getContext('2d', { willReadFrequently: true });
-  ctx.drawImage(video, 0, 0, 32, 18);
+  ctx.drawImage(v, 0, 0, 32, 18);
   const d = ctx.getImageData(0, 0, 32, 18).data;
   let sum = 0;
   for (let i = 0; i < d.length; i += 4) sum += d[i] + d[i + 1] + d[i + 2];
   const black = sum / (d.length / 4) / 3 < 4;
-  w.blackChecks = black ? w.blackChecks + 1 : 0;
-  const hint = $('#watch-hint');
-  if (w.blackChecks >= 3) {
-    hint.textContent = `A tela está preta? Se ${w.entry.name} estiver num jogo, peça para colocar o jogo em "janela sem bordas".`;
-    hint.hidden = false;
-  } else if (!black) hint.hidden = true;
+  s.blackChecks = black ? s.blackChecks + 1 : 0;
+  if (s.blackChecks >= 3) {
+    s.hint.textContent = `A tela está preta? Se ${s.entry.name} estiver num jogo, peça para colocar o jogo em "janela sem bordas".`;
+    s.hint.hidden = false;
+  } else if (!black) s.hint.hidden = true;
 }
 
 $('#btn-back').addEventListener('click', stopWatching);
 
-// "Informações": FPS, resolução e ping (escondido por padrão).
+// "Informações": FPS, resolução e ping de cada quadro (escondido por padrão).
 let infoTimer = null;
 let infoOpen = false;
 $('#btn-info').addEventListener('click', () => {
   infoOpen = !infoOpen;
-  $('#info-panel').hidden = !infoOpen;
+  for (const s of sessions) s.info.hidden = !infoOpen;
   $('#btn-info').classList.toggle('on', infoOpen);
   clearInterval(infoTimer);
   if (infoOpen) { updateInfo(); infoTimer = setInterval(updateInfo, 1000); }
 });
 async function updateInfo() {
-  const w = state.watching;
-  if (!w || !w.pc) return;
-  const stats = await w.pc.getStats();
-  let fps = null, width = null, height = null, rtt = null, pairId = null;
-  stats.forEach((r) => {
-    if (r.type === 'inbound-rtp' && r.kind === 'video') {
-      fps = r.framesPerSecond; width = r.frameWidth; height = r.frameHeight;
-    }
-    if (r.type === 'transport' && r.selectedCandidatePairId) pairId = r.selectedCandidatePairId;
-  });
-  stats.forEach((r) => {
-    if (r.type === 'candidate-pair' && (r.id === pairId || (!pairId && r.nominated)) && r.currentRoundTripTime != null) rtt = r.currentRoundTripTime;
-  });
-  $('#info-fps').textContent = fps != null ? Math.round(fps) : '–';
-  $('#info-res').textContent = width ? `${width} × ${height}` : '–';
-  $('#info-ping').textContent = rtt != null ? `${Math.max(1, Math.round(rtt * 1000))} ms` : '–';
+  for (const s of sessions) {
+    if (!s.pc) continue;
+    let stats;
+    try { stats = await s.pc.getStats(); } catch { continue; }
+    let fps = null, width = null, height = null, rtt = null, pairId = null;
+    stats.forEach((r) => {
+      if (r.type === 'inbound-rtp' && r.kind === 'video') { fps = r.framesPerSecond; width = r.frameWidth; height = r.frameHeight; }
+      if (r.type === 'transport' && r.selectedCandidatePairId) pairId = r.selectedCandidatePairId;
+    });
+    stats.forEach((r) => {
+      if (r.type === 'candidate-pair' && (r.id === pairId || (!pairId && r.nominated)) && r.currentRoundTripTime != null) rtt = r.currentRoundTripTime;
+    });
+    s.info.querySelector('.i-fps').textContent = fps != null ? Math.round(fps) : '–';
+    s.info.querySelector('.i-res').textContent = width ? `${width} × ${height}` : '–';
+    s.info.querySelector('.i-ping').textContent = rtt != null ? `${Math.max(1, Math.round(rtt * 1000))} ms` : '–';
+  }
 }
 
-// tela cheia: botão, duplo clique e Esc
+// tela cheia: botão, duplo clique e tecla F; Esc sai
 async function toggleFullscreen() {
   await window.tela.setFullscreen(!document.body.classList.contains('fullscreen'));
 }
 $('#btn-fullscreen').addEventListener('click', toggleFullscreen);
-video.addEventListener('dblclick', toggleFullscreen);
 window.tela.onFullscreen((on) => document.body.classList.toggle('fullscreen', on));
 document.addEventListener('keydown', (e) => {
+  const typing = document.activeElement && ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName);
   if (e.key === 'Escape') {
-    if (document.body.classList.contains('fullscreen')) window.tela.setFullscreen(false);
-    else if (state.watching) stopWatching();
+    if (!$('#add-menu').hidden) $('#add-menu').hidden = true;
+    else if (document.body.classList.contains('fullscreen')) window.tela.setFullscreen(false);
+    else if (isWatching()) stopWatching();
     else $$('.modal-back').forEach((m) => { m.hidden = true; });
   }
-  if ((e.key === 'f' || e.key === 'F') && state.watching && document.activeElement.tagName !== 'INPUT') toggleFullscreen();
-  if ((e.key === 'm' || e.key === 'M') && state.watching && document.activeElement.tagName !== 'INPUT') $('#btn-mute').click();
+  if (typing || !isWatching()) return;
+  if (e.key === 'f' || e.key === 'F') toggleFullscreen();
+  if (e.key === 'm' || e.key === 'M') $('#btn-mute').click();
 });
 
 // esconde os controles quando o mouse fica parado
@@ -440,7 +561,7 @@ let idleTimer = null;
 $('#watch').addEventListener('mousemove', () => {
   $('#watch').classList.remove('idle');
   clearTimeout(idleTimer);
-  idleTimer = setTimeout(() => $('#watch').classList.add('idle'), 2500);
+  idleTimer = setTimeout(() => { if ($('#add-menu').hidden) $('#watch').classList.add('idle'); }, 2500);
 });
 
 // ---------- Configurações ----------

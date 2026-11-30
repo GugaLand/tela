@@ -312,3 +312,72 @@ body.fullscreen .fs-off { display: block; }
 .watch-status { display: grid; place-items: center; gap: 14px; align-content: center; }
 .watch-status:not(.active) { display: none; }
 .watch-status.ended .spinner { display: none; }
+
+/* ---------- várias transmissões (grade) ---------- */
+.tiles { position: absolute; inset: 0; display: grid; gap: 4px; background: #000; }
+.tiles.single { gap: 0; }
+.tile { position: relative; background: #000; overflow: hidden; min-width: 0; min-height: 0; }
+.tile video { width: 100%; height: 100%; object-fit: contain; display: block; }
+.tiles:not(.single) .tile { cursor: pointer; border-radius: 4px; outline: 2px solid transparent; outline-offset: -2px; transition: outline-color .15s; }
+.tiles:not(.single) .tile.audio-on { outline-color: var(--brand); }
+.tile-status {
+  position: absolute; inset: 0; display: none; place-items: center; align-content: center; gap: 14px;
+  color: var(--muted); font-size: 15px; text-align: center; pointer-events: none;
+}
+.tile-status.active { display: grid; }
+.tile-status.ended .spinner { display: none; }
+.tile-hint {
+  position: absolute; left: 50%; bottom: 70px; transform: translateX(-50%);
+  background: rgba(30,31,34,.92); padding: 10px 14px; border-radius: var(--radius);
+  font-size: 14px; max-width: 80%; text-align: center;
+}
+.tiles:not(.single) .tile-hint { bottom: 12px; font-size: 12px; }
+.tile-label {
+  position: absolute; top: 8px; left: 8px; max-width: calc(100% - 16px);
+  display: flex; align-items: center; gap: 8px;
+  background: rgba(0,0,0,.6); border-radius: 6px; padding: 4px 6px 4px 8px; font-size: 13px;
+}
+.tiles.single .tile-label { display: none; }
+.tile-label .tile-name { font-weight: 600; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tile-label .tile-title { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tile-audio { display: grid; place-items: center; color: var(--muted); }
+.tile-audio svg { width: 16px; height: 16px; }
+.tile.audio-on .tile-audio { color: #fff; }
+.tile .tile-audio .on { display: none; }
+.tile.audio-on .tile-audio .on { display: block; }
+.tile.audio-on .tile-audio .off { display: none; }
+.tile-close {
+  background: none; border: 0; border-radius: 4px; width: 22px; height: 22px;
+  display: grid; place-items: center; color: #ccc; margin-left: 2px;
+}
+.tile-close:hover { background: rgba(255,255,255,.15); color: #fff; }
+.tile-close svg { width: 14px; height: 14px; }
+.tile-info {
+  position: absolute; left: 14px; bottom: 64px;
+  background: rgba(20,21,24,.9); border-radius: var(--radius); padding: 10px 14px;
+  font-size: 13px; min-width: 210px; display: grid; gap: 4px;
+}
+.tiles:not(.single) .tile-info { left: 8px; bottom: 8px; font-size: 12px; min-width: 180px; padding: 8px 10px; }
+.tile-info div { display: flex; justify-content: space-between; gap: 18px; }
+.tile-info span { color: var(--muted); }
+.tile-info b { color: #fff; font-weight: 600; font-variant-numeric: tabular-nums; }
+.watch-single { display: flex; align-items: center; gap: 10px; }
+.watch-multi { color: #ddd; font-size: 14px; }
+.add-wrap { position: relative; }
+.text-btn:disabled { opacity: .45; cursor: default; background: none; }
+.add-menu {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 30;
+  background: var(--bg-3); border-radius: var(--radius); padding: 6px; min-width: 260px;
+  box-shadow: 0 8px 30px rgba(0,0,0,.5); display: grid; gap: 2px;
+}
+.add-item { display: flex; align-items: center; gap: 10px; background: none; border: 0; border-radius: 4px; padding: 8px; text-align: left; }
+.add-item:hover { background: var(--bg-hover); }
+.add-item .an { display: grid; min-width: 0; }
+.add-item .an b { color: #fff; font-weight: 600; }
+.add-item .an span { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.add-empty { color: var(--muted); font-size: 13px; padding: 8px; }
+
+/* grade: as barras ganham espaço próprio e não cobrem os quadros */
+#watch.multi .tiles { top: 52px; bottom: 56px; padding: 0 4px; }
+#watch.multi .watch-top, #watch.multi .watch-bottom { background: #111214; padding: 8px 14px; }
+#watch.multi.idle .chrome { opacity: 1; }

@@ -16,10 +16,10 @@ import (
 // parâmetros novos e só passa a ser usado quando entrega o primeiro quadro
 // (um keyframe); aí o antigo é encerrado.
 type encoderCtl struct {
-	ffmpeg  string
-	spec    *encoderSpec
-	b       *Broadcaster
-	onSpeed func(float64)
+	ffmpeg string
+	spec   *encoderSpec
+	b      *Broadcaster
+	onLag  func(float64)
 
 	mu        sync.Mutex
 	params    VideoParams
@@ -112,12 +112,12 @@ func (c *encoderCtl) loop(ctx context.Context, g int, p VideoParams) {
 					g, p.Width, p.Height, p.FPS, p.BitrateKbps, time.Since(t0).Round(time.Millisecond))
 			}
 			c.onAU(g, au, p.FPS)
-		}, func(speed float64) {
+		}, func(lag float64) {
 			c.mu.Lock()
 			isActive := g == c.active
 			c.mu.Unlock()
-			if isActive && c.onSpeed != nil {
-				c.onSpeed(speed)
+			if isActive && c.onLag != nil {
+				c.onLag(lag)
 			}
 		})
 		if ctx.Err() != nil {

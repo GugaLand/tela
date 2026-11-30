@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"math"
 	"os/exec"
 	"strconv"
 	"strings"
@@ -172,9 +173,10 @@ func probeEncoder(ffmpeg string, p VideoParams, only string) (*encoderSpec, erro
 }
 
 // runEncoder roda o ffmpeg até ctx ser cancelado, entregando cada quadro (access unit) em onAU.
-// onSpeed recebe a velocidade do encoder a cada segundo (1.0 = tempo real;
-// abaixo disso o PC não está dando conta).
-func runEncoder(ctx context.Context, ffmpeg string, spec *encoderSpec, p VideoParams, onAU func([]byte), onSpeed func(float64)) error {
+// onLag recebe, a cada segundo, quantos segundos o encoder está atrasado em
+// relação ao relógio (só quando saíram quadros novos). Se cresce, o PC não
+// está dando conta.
+func runEncoder(ctx context.Context, ffmpeg string, spec *encoderSpec, p VideoParams, onAU func([]byte), onLag func(float64)) error {
 	args := ffmpegArgs(spec, p, false)
 	// -progress vai para o stderr: linhas "chave=valor" a cada segundo.
 	args = append([]string{"-progress", "pipe:2", "-stats_period", "1"}, args...)
@@ -197,12 +199,33 @@ func runEncoder(ctx context.Context, ffmpeg string, spec *encoderSpec, p VideoPa
 	go func() {
 		defer close(errDone)
 		sc := bufio.NewScanner(stderrPipe)
+		var frames, lastFrames int64
+		var outUs int64
+		minGap := math.Inf(1)
+		start := time.Now()
 		for sc.Scan() {
 			line := sc.Text()
-			if v, ok := strings.CutPrefix(line, "speed="); ok {
-				if f, err := strconv.ParseFloat(strings.TrimSuffix(strings.TrimSpace(v), "x"), 64); err == nil && onSpeed != nil {
-					onSpeed(f)
+			// Com -fps_mode passthrough, out_time acompanha o relógio da captura.
+			// gap = relógio − out_time; o menor gap visto é a referência.
+			if v, ok := strings.CutPrefix(line, "frame="); ok {
+				frames, _ = strconv.ParseInt(strings.TrimSpace(v), 10, 64)
+				continue
+			}
+			if v, ok := strings.CutPrefix(line, "out_time_us="); ok {
+				outUs, _ = strconv.ParseInt(strings.TrimSpace(v), 10, 64)
+				continue
+			}
+			if strings.HasPrefix(line, "progress=") {
+				if frames > lastFrames && outUs > 0 {
+					gap := time.Since(start).Seconds() - float64(outUs)/1e6
+					if gap < minGap {
+						minGap = gap
+					}
+					if onLag != nil && time.Since(start) > 3*time.Second {
+						onLag(gap - minGap)
+					}
 				}
+				lastFrames = frames
 				continue
 			}
 			if k, _, ok := strings.Cut(line, "="); ok && !strings.Contains(k, " ") {

@@ -64,6 +64,8 @@ func buildLadder(nativeW, nativeH, targetH, targetFPS int) []Rung {
 	return out
 }
 
+var debugLag = os.Getenv("TELA_DEBUG_LAG") != ""
+
 // ViewerHealth é o que medimos de cada espectador.
 type ViewerHealth struct {
 	Loss      float64 // fração perdida no último relatório (0..1)
@@ -101,14 +103,18 @@ func (q *QualityCtl) Current() (Rung, int, string) {
 	return q.ladder[q.level], q.level, q.reason
 }
 
-// EncoderSpeed recebe a velocidade do ffmpeg (1.0 = tempo real).
-func (q *QualityCtl) EncoderSpeed(speed float64) {
+// EncoderLag recebe quantos segundos o encoder está atrasado em relação ao
+// relógio. Atraso acima de meio segundo por 3 leituras seguidas = PC no limite.
+func (q *QualityCtl) EncoderLag(lag float64) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	if q.fake.active("TELA_FAKE_OVERLOAD", q.started) {
-		speed = 0.7
+		lag = 1
 	}
-	if speed > 0 && speed < 0.92 {
+	if debugLag {
+		log.Printf("atraso do encoder: %.3f s", lag)
+	}
+	if lag > 0.5 {
 		q.overload++
 	} else {
 		q.overload = 0
