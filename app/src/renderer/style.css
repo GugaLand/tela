@@ -291,3 +291,5 @@ body.fullscreen .fs-off { display: block; }
 .vol-off { display: none; }
 #watch.muted .vol-on { display: none; }
 #watch.muted .vol-off { display: block; }
+
+.audio-note { font-size: 12px; color: var(--muted); margin: 6px 6px 0; }

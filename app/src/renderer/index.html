@@ -54,7 +54,8 @@
 
 <!-- ===== Assistindo ===== -->
 <div id="watch" hidden>
-  <video id="video" autoplay playsinline></video>
+  <video id="video" autoplay playsinline muted></video>
+  <audio id="audio" autoplay></audio>
   <div id="watch-status" class="watch-status"></div>
   <div id="watch-hint" class="watch-hint" hidden></div>
   <div class="watch-top chrome">
@@ -105,6 +106,7 @@
     <div id="audio-panel" class="audio-panel" hidden>
       <div class="audio-head">Som <span class="muted">· apps tocando agora</span></div>
       <div id="audio-list" class="audio-list"></div>
+      <div class="audio-note">O Discord fica sempre de fora, para seus amigos não ouvirem a própria voz.</div>
     </div>
     <div class="modal-foot">
       <div class="quality-pick">

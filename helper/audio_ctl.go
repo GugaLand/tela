@@ -15,6 +15,9 @@ import (
 	"time"
 )
 
+// Duração de cada pacote Opus (curta = menos atraso).
+const opusFrame = 10 * time.Millisecond
+
 // AudioMode: "none", "window" (só o app da janela) ou "screen" (todos os apps
 // tocando som, menos os excluídos).
 type AudioConfig struct {
@@ -91,8 +94,8 @@ func (a *audioCtl) runOpus(ctx context.Context, mixer *audioMixer) error {
 	defer cancel()
 	cmd := exec.CommandContext(cctx, a.ffmpeg, "-hide_banner", "-loglevel", "error",
 		"-f", "s16le", "-ar", "48000", "-ac", "2", "-i", "pipe:0",
-		"-c:a", "libopus", "-b:a", "128k", "-vbr", "on", "-application", "lowdelay", "-frame_duration", "20",
-		"-f", "ogg", "-page_duration", "20000", "-flush_packets", "1", "pipe:1")
+		"-c:a", "libopus", "-b:a", "128k", "-vbr", "on", "-application", "lowdelay", "-frame_duration", "10",
+		"-f", "ogg", "-page_duration", "10000", "-flush_packets", "1", "-avioflags", "direct", "pipe:1")
 	cmd.SysProcAttr = hiddenLowPrio()
 	stdin, err := cmd.StdinPipe()
 	if err != nil {

@@ -280,8 +280,10 @@ function connect(w, ipIndex) {
   w.ws = ws; w.pc = pc;
 
   pc.ontrack = (e) => {
-    const stream = e.streams[0] || new MediaStream([e.track]);
-    if (video.srcObject !== stream) video.srcObject = stream;
+    // Vídeo e áudio chegam em "streams" separados: a imagem não espera o som.
+    try { e.receiver.jitterBufferTarget = 0; } catch {}
+    if (e.track.kind === 'video') video.srcObject = new MediaStream([e.track]);
+    else audio.srcObject = new MediaStream([e.track]);
   };
   pc.onconnectionstatechange = () => {
     if (pc.connectionState === 'connected') { w.connected = true; w.retries = 0; }
@@ -325,15 +327,15 @@ function wantStereo(sdp) {
 }
 
 // Volume e mudo (lembrados entre aberturas).
+const audio = $('#audio');
 const vol = $('#volume');
 function applyVolume() {
   const v = Number(localStorage.getItem('volume') ?? 100);
   const muted = localStorage.getItem('muted') === '1';
   vol.value = v;
-  video.volume = v / 100;
-  video.muted = muted || v === 0;
-  $('#watch').classList.toggle('muted', video.muted);
-  vol.style.background = '';
+  audio.volume = v / 100;
+  audio.muted = muted || v === 0;
+  $('#watch').classList.toggle('muted', audio.muted);
 }
 vol.addEventListener('input', () => {
   localStorage.setItem('volume', vol.value);
@@ -341,7 +343,7 @@ vol.addEventListener('input', () => {
   applyVolume();
 });
 $('#btn-mute').addEventListener('click', () => {
-  const muted = !video.muted;
+  const muted = !audio.muted;
   localStorage.setItem('muted', muted ? '1' : '0');
   if (!muted && Number(vol.value) === 0) localStorage.setItem('volume', '50');
   applyVolume();
@@ -356,6 +358,7 @@ function stopWatching() {
   try { w.ws && w.ws.close(); } catch {}
   try { w.pc && w.pc.close(); } catch {}
   video.srcObject = null;
+  audio.srcObject = null;
   state.watching = null;
   hide('watch');
   window.tela.setFullscreen(false);

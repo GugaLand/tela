@@ -124,20 +124,23 @@ func newBroadcaster(zt []ZTAddr, icePort int) (*Broadcaster, error) {
 
 	track, err := webrtc.NewTrackLocalStaticSample(
 		webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypeH264, ClockRate: 90000, SDPFmtpLine: h264Fmtp},
-		"video", "tela")
+		"video", "tela-video")
 	if err != nil {
 		return nil, err
 	}
 	return &Broadcaster{api: api, videoTrack: track, viewers: map[*viewer]struct{}{}}, nil
 }
 
-// EnableAudio cria a trilha Opus (no mesmo "stream" do vídeo, para o player
-// tocar os dois juntos). Precisa ser chamado antes dos espectadores chegarem.
+// EnableAudio cria a trilha Opus. Ela fica num "stream" separado do vídeo de
+// propósito: assim o navegador de quem assiste não atrasa a imagem para
+// sincronizar com o som (o mouse ficava bem mais lento). O caminho do áudio é
+// curto, então a diferença entre som e imagem fica pequena.
+// Precisa ser chamado antes dos espectadores chegarem.
 func (b *Broadcaster) EnableAudio() error {
 	t, err := webrtc.NewTrackLocalStaticSample(
 		webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypeOpus, ClockRate: 48000, Channels: 2,
 			SDPFmtpLine: "minptime=10;useinbandfec=1;stereo=1;sprop-stereo=1"},
-		"audio", "tela")
+		"audio", "tela-audio")
 	if err != nil {
 		return err
 	}
@@ -147,7 +150,7 @@ func (b *Broadcaster) EnableAudio() error {
 
 func (b *Broadcaster) WriteAudio(packet []byte) {
 	if b.audioTrack != nil {
-		_ = b.audioTrack.WriteSample(media.Sample{Data: packet, Duration: 20 * time.Millisecond})
+		_ = b.audioTrack.WriteSample(media.Sample{Data: packet, Duration: opusFrame})
 	}
 }
 

@@ -43,7 +43,7 @@ func (r *pcmRing) mixInto(dst []float32) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	n := len(dst)
-	prime := audioRate * audioChannels * 3 / 100
+	prime := audioRate * audioChannels * 2 / 100 // 20 ms de folga
 	if !r.primed {
 		if len(r.buf) < n+prime {
 			return
@@ -58,8 +58,8 @@ func (r *pcmRing) mixInto(dst []float32) {
 		dst[i] += r.buf[i]
 	}
 	r.buf = append(r.buf[:0], r.buf[n:]...)
-	// Se acumulou muito (>120 ms), descarta o excesso para manter o atraso baixo.
-	if keep := audioRate * audioChannels * 6 / 100; len(r.buf) > audioRate*audioChannels*12/100 {
+	// Se acumulou muito (>60 ms), descarta o excesso para manter o atraso baixo.
+	if keep := audioRate * audioChannels * 3 / 100; len(r.buf) > audioRate*audioChannels*6/100 {
 		r.buf = append(r.buf[:0], r.buf[len(r.buf)-keep:]...)
 	}
 }
