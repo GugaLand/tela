@@ -381,3 +381,21 @@ body.fullscreen .fs-off { display: block; }
 #watch.multi .tiles { top: 52px; bottom: 56px; padding: 0 4px; }
 #watch.multi .watch-top, #watch.multi .watch-bottom { background: #111214; padding: 8px 14px; }
 #watch.multi.idle .chrome { opacity: 1; }
+
+/* ---------- configurações: tema e bandeja ---------- */
+#scene { display: none; } /* o cenário só aparece nos temas Pôr do sol e Neon */
+.theme-label { margin-top: 18px; }
+.theme-pick { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.theme-opt {
+  background: var(--bg-3); border: 2px solid transparent; border-radius: 10px; padding: 6px 6px 8px;
+  display: grid; gap: 6px; font-size: 13px; font-weight: 600; color: var(--text); text-align: center;
+}
+.theme-opt:hover { border-color: var(--line); }
+.theme-opt.on { border-color: var(--brand); }
+.theme-swatch { display: block; height: 52px; border-radius: 6px; }
+.sw-sunset { background: linear-gradient(180deg, #2a0d55 0%, #c8256f 55%, #ffb04a 100%); }
+.sw-neon { background: linear-gradient(180deg, #03050f 0%, #1a1466 55%, #2de2e6 100%); }
+.sw-classic { background: linear-gradient(180deg, #1e1f22 0%, #313338 60%, #5865f2 100%); }
+.check-row { display: flex; gap: 10px; align-items: flex-start; margin-top: 18px; font-size: 14px; cursor: pointer; }
+.check-row input { width: 16px; height: 16px; margin: 2px 0 0; flex: none; accent-color: var(--brand); cursor: pointer; }
+.check-row .muted { font-size: 12px; }

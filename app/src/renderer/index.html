@@ -5,7 +5,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; connect-src ws: http:; media-src 'self' blob: mediastream:; style-src 'self'; script-src 'self'">
 <title>Tela</title>
 <link rel="stylesheet" href="style.css">
-<link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="theme.css" id="theme-css">
 </head>
 <body>
 <div id="boot" class="boot"><div class="spinner"></div></div>
@@ -198,6 +198,18 @@
     <div class="modal-body">
       <label class="field-label" for="set-name">Seu nome</label>
       <input id="set-name" class="input" maxlength="32" spellcheck="false">
+
+      <div class="field-label theme-label">Aparência</div>
+      <div class="theme-pick">
+        <button class="theme-opt" data-theme="sunset"><span class="theme-swatch sw-sunset"></span>Pôr do sol</button>
+        <button class="theme-opt" data-theme="neon"><span class="theme-swatch sw-neon"></span>Neon</button>
+        <button class="theme-opt" data-theme="classic"><span class="theme-swatch sw-classic"></span>Clássico</button>
+      </div>
+
+      <label class="check-row">
+        <input type="checkbox" id="set-tray">
+        <span>Ao fechar a janela, continuar aberto perto do relógio<br><span class="muted">Clique no ícone do Tela ali para abrir de novo.</span></span>
+      </label>
 
       <details class="advanced">
         <summary>Não estou vendo meu amigo na lista</summary>

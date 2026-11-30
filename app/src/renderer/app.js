@@ -596,9 +596,25 @@ $('#watch').addEventListener('mousemove', () => {
   idleTimer = setTimeout(() => { if ($('#add-menu').hidden) $('#watch').classList.add('idle'); }, 2500);
 });
 
+// ---------- Tema ----------
+// "sunset" e "neon" usam o theme.css (neon é uma variação por cima);
+// "classic" desliga o theme.css e fica só o estilo base.
+function applyTheme(name) {
+  if (!['sunset', 'neon', 'classic'].includes(name)) name = 'sunset';
+  $('#theme-css').disabled = name === 'classic';
+  document.body.classList.toggle('theme-neon', name === 'neon');
+  $$('.theme-opt').forEach((b) => b.classList.toggle('on', b.dataset.theme === name));
+}
+$$('.theme-opt').forEach((b) => b.addEventListener('click', async () => {
+  applyTheme(b.dataset.theme);
+  state.config = await window.tela.setConfig({ theme: b.dataset.theme });
+}));
+
 // ---------- Configurações ----------
 function openSettings() {
   $('#set-name').value = state.config.name;
+  $('#set-tray').checked = state.config.closeToTray !== false;
+  applyTheme(state.config.theme);
   $('#set-peers').value = (state.config.peers || []).join('\n');
   show('settings');
   $('#set-name').focus();
@@ -606,6 +622,9 @@ function openSettings() {
 $('#btn-settings').addEventListener('click', openSettings);
 $('#me').addEventListener('click', openSettings);
 $('#btn-logs').addEventListener('click', () => window.tela.openLogs());
+$('#set-tray').addEventListener('change', async () => {
+  state.config = await window.tela.setConfig({ closeToTray: $('#set-tray').checked });
+});
 $('#btn-save-settings').addEventListener('click', async () => {
   const name = $('#set-name').value.trim() || state.config.name;
   const peers = $('#set-peers').value.split(/[\s,;]+/).map((s) => s.trim()).filter((s) => /^\d{1,3}(\.\d{1,3}){3}$/.test(s));
@@ -617,6 +636,7 @@ $('#btn-save-settings').addEventListener('click', async () => {
 // ---------- início ----------
 (async () => {
   state.config = await window.tela.getConfig();
+  applyTheme(state.config.theme);
   renderMe();
   renderLive();
   state.broadcast = await window.tela.getBroadcast();

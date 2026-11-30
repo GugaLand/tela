@@ -1,6 +1,6 @@
 'use strict';
 // Processo principal do Electron: janela, helper nativo, seleção de captura.
-const { app, BrowserWindow, ipcMain, desktopCapturer, screen, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, desktopCapturer, screen, shell, Tray, Menu, nativeImage } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -24,13 +24,14 @@ if (devSecondInstance) {
 } else if (!app.requestSingleInstanceLock()) {
   app.quit();
 }
-app.on('second-instance', () => {
-  if (win && !win.isDestroyed()) {
-    if (win.isMinimized()) win.restore();
-    win.show();
-    win.focus();
-  }
-});
+app.on('second-instance', () => showWindow());
+
+function showWindow() {
+  if (!win || win.isDestroyed()) return;
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+}
 
 const helperDir = app.isPackaged
   ? path.join(process.resourcesPath, 'bin')
@@ -48,12 +49,22 @@ function log(...args) {
 
 function send(channel, payload) {
   if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
+  if (channel === 'broadcast') updateTray();
 }
 
 // ---------- Configurações ----------
 const configPath = () => path.join(app.getPath('userData'), 'config.json');
 const DEFAULT_AUDIO_EXCLUDE = ['discord.exe', 'discordptb.exe', 'discordcanary.exe'];
-let config = { name: '', peers: [], encoder: '', hardware: null, res: null, fps: null, audioExclude: null };
+let config = { name: '', peers: [], encoder: '', hardware: null, res: null, fps: null, audioExclude: null,
+  theme: 'sunset', closeToTray: true, trayHintShown: false };
+
+// Temas: cores da barra de título nativa (botões minimizar/maximizar/fechar).
+const THEMES = {
+  sunset: { bg: '#140b26', bar: '#0b0617', symbols: '#f3ecff' },
+  neon: { bg: '#060a1f', bar: '#03050f', symbols: '#e6f6ff' },
+  classic: { bg: '#313338', bar: '#1e1f22', symbols: '#b5bac1' },
+};
+const themeColors = () => THEMES[config.theme] || THEMES.sunset;
 function loadConfig() {
   try {
     const text = fs.readFileSync(configPath(), 'utf8').replace(/^﻿/, ''); // tolera BOM
@@ -61,6 +72,8 @@ function loadConfig() {
   } catch {}
   if (!config.name) config.name = os.userInfo().username;
   if (!Array.isArray(config.audioExclude)) config.audioExclude = DEFAULT_AUDIO_EXCLUDE.slice();
+  if (!THEMES[config.theme]) config.theme = 'sunset';
+  if (typeof config.closeToTray !== 'boolean') config.closeToTray = true;
 }
 function saveConfig() {
   fs.mkdirSync(path.dirname(configPath()), { recursive: true });
@@ -235,9 +248,11 @@ ipcMain.handle('config:get', () => config);
 ipcMain.handle('encoder:get', async () => { if (probeDone) await probeDone; return { hardware: config.hardware }; });
 ipcMain.handle('config:set', (_e, patch) => {
   const peersChanged = patch.peers && JSON.stringify(patch.peers) !== JSON.stringify(config.peers);
+  if (patch.theme && !THEMES[patch.theme]) delete patch.theme;
   config = { ...config, ...patch };
   saveConfig();
   if (peersChanged) startDiscover();
+  if (patch.theme) applyThemeToWindow();
   return config;
 });
 ipcMain.handle('sources:list', () => listSources());
@@ -258,11 +273,11 @@ function createWindow() {
     height: 760,
     minWidth: 820,
     minHeight: 520,
-    backgroundColor: '#140b26',
+    backgroundColor: themeColors().bg,
     title: 'Tela',
     icon: path.join(__dirname, '..', 'build', 'icon.png'),
     titleBarStyle: 'hidden',
-    titleBarOverlay: { color: '#0b0617', symbolColor: '#f3ecff', height: 32 },
+    titleBarOverlay: { color: themeColors().bar, symbolColor: themeColors().symbols, height: 32 },
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -278,8 +293,78 @@ function createWindow() {
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   win.on('enter-full-screen', () => send('fullscreen', true));
   win.on('leave-full-screen', () => send('fullscreen', false));
+  // X da janela: continua rodando na bandeja (perto do relógio), como o Discord.
+  win.on('close', (e) => {
+    if (quitting || !config.closeToTray || !tray) return;
+    e.preventDefault();
+    if (win.isFullScreen()) win.setFullScreen(false);
+    win.hide();
+    log('janela fechada: continua na bandeja');
+    if (!config.trayHintShown) {
+      config.trayHintShown = true;
+      saveConfig();
+      tray.displayBalloon({
+        iconType: 'info',
+        title: 'O Tela continua aberto',
+        content: broadcast
+          ? 'Sua transmissão continua. Clique no ícone do Tela aqui perto do relógio para abrir de novo.'
+          : 'Ele fica aqui perto do relógio. Clique no ícone para abrir de novo.',
+      });
+    }
+  });
   if (process.env.TELA_DEVTOOLS) win.webContents.openDevTools({ mode: 'detach' });
   if (!app.isPackaged && process.env.TELA_SHOT) devScreenshots();
+}
+
+function applyThemeToWindow() {
+  if (!win || win.isDestroyed()) return;
+  const c = themeColors();
+  win.setBackgroundColor(c.bg);
+  try { win.setTitleBarOverlay({ color: c.bar, symbolColor: c.symbols, height: 32 }); } catch {}
+}
+
+// ---------- Bandeja (ícone perto do relógio) ----------
+let tray = null;
+let lastTrayLabels = [];
+let lastTrayTip = '';
+let quitting = false;
+app.on('before-quit', () => { quitting = true; });
+
+function createTray() {
+  // A bandeja usa 16 px (zoom 100%), 24 px (150%) ou 32 px (200%): entrega as três
+  // versões já reduzidas com boa qualidade, em vez de deixar o Windows reduzir 256 px.
+  const base = nativeImage.createFromPath(path.join(__dirname, '..', 'build', 'icon.png'));
+  const image = nativeImage.createEmpty();
+  for (const [scaleFactor, px] of [[1, 16], [1.5, 24], [2, 32]]) {
+    image.addRepresentation({ scaleFactor, buffer: base.resize({ width: px, height: px, quality: 'best' }).toPNG() });
+  }
+  tray = new Tray(image);
+  log('bandeja: ícone criado', JSON.stringify(image.getSize()));
+  tray.on('click', showWindow);
+  tray.on('double-click', showWindow);
+  tray.on('balloon-click', showWindow);
+  updateTray();
+}
+
+function updateTray() {
+  if (!tray || tray.isDestroyed()) return;
+  const b = broadcastInfo;
+  const live = b && !b.ended && !b.starting;
+  let status = null;
+  if (live) {
+    const who = b.viewers === 1 ? '1 pessoa assistindo' : `${b.viewers || 0} pessoas assistindo`;
+    status = `Ao vivo: ${b.title} (${who})`;
+  }
+  lastTrayTip = status ? `Tela — ${status}` : 'Tela';
+  tray.setToolTip(lastTrayTip);
+  const items = [{ label: 'Abrir o Tela', click: showWindow }];
+  if (status) {
+    items.push({ type: 'separator' }, { label: status.length > 60 ? status.slice(0, 57) + '…' : status, enabled: false },
+      { label: 'Parar transmissão', click: () => stopBroadcast() });
+  }
+  items.push({ type: 'separator' }, { label: 'Sair do Tela', click: () => app.quit() });
+  lastTrayLabels = items.map((i) => i.label || '---');
+  tray.setContextMenu(Menu.buildFromTemplate(items));
 }
 
 // Só em desenvolvimento: executa passos de JS na página e tira prints, para testes.
@@ -293,6 +378,12 @@ function devScreenshots() {
         try { const r = await win.webContents.executeJavaScript(s.js); if (r !== undefined) log('step', JSON.stringify(r)); }
         catch (e) { log('step erro', e.message); }
       }
+      if (s.main === 'close') win.close(); // mesmo caminho do X da janela
+      if (s.main === 'visible') log('step', JSON.stringify({ visivel: win.isVisible() }));
+      if (s.main === 'show') showWindow();
+      if (s.main === 'fakelive') { broadcastInfo = { title: 'Tela inteira', viewers: 2, live: true }; updateTray(); }
+      if (s.main === 'fakestop') { broadcastInfo = null; updateTray(); }
+      if (s.main === 'tray') log('step', JSON.stringify({ dica: lastTrayTip, menu: lastTrayLabels }));
       await new Promise((r) => setTimeout(r, s.wait || 1000));
       if (s.shot) {
         const img = await win.webContents.capturePage();
@@ -308,6 +399,7 @@ app.whenReady().then(() => {
   logStream = fs.createWriteStream(path.join(app.getPath('logs'), 'tela.log'), { flags: 'a' });
   loadConfig();
   createWindow();
+  createTray();
   startDiscover();
   probeEncoder();
 });
@@ -316,4 +408,10 @@ app.on('window-all-closed', () => {
   stopBroadcast();
   stopDiscover();
   app.quit();
+});
+
+app.on('will-quit', () => {
+  stopBroadcast();
+  stopDiscover();
+  if (tray && !tray.isDestroyed()) tray.destroy();
 });

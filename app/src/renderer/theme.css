@@ -50,7 +50,7 @@ body { background: var(--bg); }
 
 /* ---------- cenário da tela inicial ---------- */
 #home { position: relative; }
-#scene { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
+#scene { display: block; position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
 #scene .sky {
   position: absolute; inset: 0;
   background: linear-gradient(180deg, #120926 0%, #2a0d55 30%, #6a1673 52%, #c8256f 66%, #ff6a5c 76%, #ffb04a 84%);
@@ -220,3 +220,61 @@ body { background: var(--bg); }
 .add-item:hover { background: rgba(255, 46, 136, .18); }
 #watch.multi .watch-top, #watch.multi .watch-bottom { background: #0b0617; }
 .volume input[type=range] { accent-color: var(--sun-3); }
+
+.theme-opt { font-family: var(--display); font-stretch: condensed; font-style: italic; text-transform: uppercase; font-size: 15px; }
+.theme-opt.on { border-color: var(--sun-3); box-shadow: 0 0 14px rgba(255, 46, 136, .35); }
+
+/* =====================================================================
+   Variação "Neon": noite azul e violeta com o mesmo cenário.
+   ===================================================================== */
+body.theme-neon {
+  --bg: #060a1f;
+  --bg-2: rgba(8, 14, 40, .8);
+  --bg-3: #03050f;
+  --text: #e8f3ff;
+  --muted: #9fb3d9;
+  --brand: #2de2e6;
+  --brand-hover: #5ff0f2;
+  --sun-1: #b8fff9;
+  --sun-2: #2de2e6;
+  --sun-3: #7b5cff;
+  --sunset: linear-gradient(90deg, #2de2e6 0%, #7b5cff 55%, #ff2bd6 100%);
+}
+body.theme-neon #scene .sky {
+  background: linear-gradient(180deg, #03050f 0%, #07103a 32%, #1a1466 58%, #5b1a8c 76%, #c2188f 88%);
+}
+body.theme-neon #scene .stars { opacity: .85; }
+body.theme-neon #scene .sun-glow {
+  background: radial-gradient(closest-side, rgba(45, 226, 230, .42), rgba(123, 92, 255, .2) 60%, transparent);
+}
+body.theme-neon #scene .sun { background: linear-gradient(180deg, #b8fff9 0%, #2de2e6 45%, #7b5cff 100%); }
+body.theme-neon #scene .sea {
+  background:
+    repeating-linear-gradient(180deg, rgba(45, 226, 230, .25) 0 2px, transparent 2px 13px),
+    linear-gradient(180deg, #120a3a 0%, #05081c 60%, #03050f 100%);
+  border-top-color: rgba(45, 226, 230, .6);
+}
+body.theme-neon #scene .palms * { fill: #02030a; }
+body.theme-neon #scene .vignette {
+  background:
+    linear-gradient(180deg, rgba(3, 5, 15, .55) 0%, rgba(3, 5, 15, .1) 25%, rgba(3, 5, 15, 0) 50%, rgba(3, 5, 15, .5) 100%),
+    radial-gradient(ellipse at center, transparent 55%, rgba(3, 5, 15, .6) 100%);
+}
+body.theme-neon .live-card .preview {
+  background:
+    repeating-linear-gradient(180deg, transparent 0 9px, rgba(3, 5, 15, .2) 9px 12px),
+    linear-gradient(170deg, #07103a 0%, #3a1a8c 45%, #7b5cff 70%, #2de2e6 100%);
+}
+body.theme-neon .topbar { box-shadow: inset 0 -1px 0 rgba(45, 226, 230, .4); }
+body.theme-neon .bottombar { box-shadow: inset 0 1px 0 rgba(45, 226, 230, .4); }
+body.theme-neon .modal { background: linear-gradient(180deg, #0b1440 0%, #060a1f 100%); border-color: rgba(45, 226, 230, .35); }
+body.theme-neon .live-card:hover { border-color: var(--sun-2); box-shadow: 0 0 0 1px var(--sun-2), 0 12px 34px rgba(45, 226, 230, .3); }
+body.theme-neon .source.selected { border-color: var(--sun-2); background: rgba(45, 226, 230, .1); box-shadow: 0 0 18px rgba(45, 226, 230, .35); }
+body.theme-neon .tab.active { box-shadow: inset 0 -3px 0 var(--sun-2); }
+body.theme-neon .theme-opt.on { border-color: var(--sun-2); box-shadow: 0 0 14px rgba(45, 226, 230, .35); }
+body.theme-neon .empty-art { box-shadow: 0 0 40px rgba(45, 226, 230, .5); }
+body.theme-neon .tiles:not(.single) .tile.audio-on { outline-color: var(--sun-2); box-shadow: 0 0 22px rgba(45, 226, 230, .45); }
+body.theme-neon .text-btn:hover, body.theme-neon .text-btn.on { background: rgba(45, 226, 230, .22); }
+body.theme-neon .qp-label, body.theme-neon .field-label, body.theme-neon .audio-head { color: var(--sun-2); }
+body.theme-neon .input:focus { border-color: var(--sun-2); box-shadow: 0 0 0 3px rgba(45, 226, 230, .2); }
+body.theme-neon .spinner { border-top-color: var(--sun-2); border-right-color: var(--sun-3); }
