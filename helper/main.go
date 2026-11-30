@@ -89,6 +89,10 @@ func main() {
 		}
 		emit("firewall", map[string]any{"ok": true})
 		return
+	case "monitors":
+		b, _ := json.Marshal(listMonitors())
+		os.Stdout.Write(append(b, '\n'))
+		return
 	case "discover":
 		peers := fs.String("peers", "", "IPs extras separados por vírgula (digitados à mão)")
 		fs.Parse(args)
@@ -156,6 +160,7 @@ func serve(fs *flag.FlagSet, args []string, port *int, ipFlag *string, watchStdi
 		ffmpegPath = fs.String("ffmpeg", "", "caminho do ffmpeg.exe (padrão: ao lado do helper)")
 		name       = fs.String("name", "", "nome de quem transmite")
 		title      = fs.String("title", "", "o que está sendo transmitido (ex.: \"Tela inteira\")")
+		hwnd       = fs.Uint64("hwnd", 0, "capturar esta janela em vez de um monitor")
 	)
 	fs.Parse(args)
 
@@ -168,16 +173,33 @@ func serve(fs *flag.FlagSet, args []string, port *int, ipFlag *string, watchStdi
 	}
 	zt := zerotierOrDie(*ipFlag)
 
-	mons := listMonitors()
-	if *monitorIdx < 0 || *monitorIdx >= len(mons) {
-		log.Fatalf("monitor %d não existe (há %d)", *monitorIdx, len(mons))
+	var src CaptureSource
+	if *hwnd != 0 {
+		h := uintptr(*hwnd)
+		if !isWindow(h) {
+			emit("error", map[string]any{"code": "window_gone"})
+			log.Fatal("a janela não existe mais")
+		}
+		if isMinimized(h) {
+			emit("error", map[string]any{"code": "window_minimized"})
+			log.Fatal("a janela está minimizada")
+		}
+		ww, wh, ok := windowSize(h)
+		if !ok {
+			emit("error", map[string]any{"code": "window_gone"})
+			log.Fatal("não foi possível ler o tamanho da janela")
+		}
+		src = CaptureSource{HWND: h, NativeW: ww, NativeH: wh}
+	} else {
+		mons := listMonitors()
+		if *monitorIdx < 0 || *monitorIdx >= len(mons) {
+			log.Fatalf("monitor %d não existe (há %d)", *monitorIdx, len(mons))
+		}
+		mon := mons[*monitorIdx]
+		src = CaptureSource{HMonitor: mon.Handle, NativeW: mon.Width, NativeH: mon.Height}
 	}
-	mon := mons[*monitorIdx]
-	w, h := outputSize(mon.Width, mon.Height, *res)
-	params := VideoParams{
-		Src:   CaptureSource{HMonitor: mon.Handle, NativeW: mon.Width, NativeH: mon.Height},
-		Width: w, Height: h, FPS: *fps,
-	}
+	w, h := outputSize(src.NativeW, src.NativeH, *res)
+	params := VideoParams{Src: src, Width: w, Height: h, FPS: *fps}
 	params.BitrateKbps = autoBitrate(w, h, *fps)
 
 	spec, err := probeEncoder(ff, params, *encoder)
@@ -185,8 +207,8 @@ func serve(fs *flag.FlagSet, args []string, port *int, ipFlag *string, watchStdi
 		emit("error", map[string]any{"code": "no_encoder"})
 		log.Fatal(err)
 	}
-	log.Printf("vídeo: monitor %d (%dx%d) -> %dx%d@%d, %d kbps, encoder %s",
-		mon.Index, mon.Width, mon.Height, w, h, *fps, params.BitrateKbps, spec.Name)
+	log.Printf("vídeo: fonte %dx%d -> %dx%d@%d, %d kbps, encoder %s",
+		src.NativeW, src.NativeH, w, h, *fps, params.BitrateKbps, spec.Name)
 
 	b, err := newBroadcaster(zt, *port)
 	if err != nil {
@@ -295,6 +317,11 @@ func (c *encoderCtl) startLocked() {
 			})
 			if ctx.Err() != nil {
 				return
+			}
+			if h := c.params.Src.HWND; h != 0 && !isWindow(h) {
+				log.Printf("a janela foi fechada; encerrando")
+				emit("error", map[string]any{"code": "window_gone"})
+				os.Exit(3)
 			}
 			log.Printf("encoder parou (%v); reiniciando", err)
 			emit("encoder_restart", map[string]any{"detail": fmt.Sprint(err)})

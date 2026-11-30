@@ -1,0 +1,25 @@
+'use strict';
+const { contextBridge, ipcRenderer } = require('electron');
+
+const on = (channel) => (cb) => {
+  const fn = (_e, payload) => cb(payload);
+  ipcRenderer.on(channel, fn);
+  return () => ipcRenderer.removeListener(channel, fn);
+};
+
+contextBridge.exposeInMainWorld('tela', {
+  getConfig: () => ipcRenderer.invoke('config:get'),
+  setConfig: (patch) => ipcRenderer.invoke('config:set', patch),
+  listSources: () => ipcRenderer.invoke('sources:list'),
+  firewallCheck: () => ipcRenderer.invoke('firewall:check'),
+  firewallSetup: () => ipcRenderer.invoke('firewall:setup'),
+  startBroadcast: (opts) => ipcRenderer.invoke('broadcast:start', opts),
+  stopBroadcast: () => ipcRenderer.invoke('broadcast:stop'),
+  getBroadcast: () => ipcRenderer.invoke('broadcast:get'),
+  setFullscreen: (on) => ipcRenderer.invoke('window:fullscreen', on),
+  openLogs: () => ipcRenderer.invoke('logs:open'),
+  onLive: on('live'),
+  onNetwork: on('network'),
+  onBroadcast: on('broadcast'),
+  onFullscreen: on('fullscreen'),
+});
