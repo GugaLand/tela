@@ -1,11 +1,74 @@
 # Tela
 
-Compartilhamento de tela para Windows via rede ZeroTier (substituto do Go Live do Discord).
+Compartilhamento de tela para Windows entre amigos, no lugar do Go Live do Discord
+(a voz continua no Discord). Tudo passa pela rede **ZeroTier** de vocês: sem
+servidores na internet, sem mexer no modem.
 
-## Ambiente de desenvolvimento (Fase 0)
-- Node.js 26 LTS, Go 1.27, Git, Python 3, VS 2022 Build Tools (C++)
-- ffmpeg 9.1 (build GPL de FFmpeg-Builds) em `helper/bin/ffmpeg.exe` (não versionado)
+- Um único `Tela.exe` para todo mundo: serve para transmitir e para assistir.
+- Transmite a tela inteira ou só um aplicativo, com o som dele (ou de todos os apps, menos os excluídos; o Discord fica sempre de fora).
+- Codifica uma única vez na placa de vídeo (NVIDIA, AMD ou Intel; sem placa, usa um modo leve) e manda o mesmo vídeo para todos.
+- Resolução 720p / 1080p / 1440p / 4K / Fonte e 15 / 30 / 60 quadros por segundo; a qualidade se ajusta sozinha se a internet ou o PC não aguentarem.
+- Dá para assistir várias pessoas ao mesmo tempo e escolher de quem ouvir o som.
 
-## Estrutura
-- `helper/` — helper nativo em Go (captura, encode por hardware via ffmpeg, WebRTC via Pion)
-- `app/` — interface Electron
+## Para quem vai usar
+
+1. Tenha o **ZeroTier** aberto e conectado à rede do grupo.
+2. Abra o **Tela.exe**. Na primeira vez ele leva alguns segundos para preparar os arquivos; depois abre na hora.
+   - Se o Windows mostrar "O Windows protegeu o computador", clique em **Mais informações** → **Executar assim mesmo** (o programa não tem assinatura digital paga).
+3. **Assistir:** clique em quem está em "Ao vivo agora".
+4. **Transmitir:** clique em **Transmitir**, escolha a tela ou o aplicativo, a resolução e os quadros por segundo, e clique em **Ao vivo**.
+   - Na primeira transmissão o Windows pede permissão para os amigos conseguirem se conectar. Clique em **Sim**. Isso cria uma regra só no firewall do próprio PC; **o modem não precisa de nenhuma configuração**.
+5. Não aparece ninguém? Na engrenagem (**Configurações**) dá para digitar o endereço ZeroTier do amigo.
+
+O programa fica guardado em `%LOCALAPPDATA%\Tela` e as configurações em `%APPDATA%\Tela`.
+Os registros (para pedir ajuda) ficam em `%APPDATA%\Tela\logs`.
+
+## Como funciona
+
+```
+ Quem transmite                                              Quem assiste
+┌─────────────────────────────────────────────┐            ┌────────────────────┐
+│ Tela.exe (Electron: interface)              │            │ Tela.exe           │
+│   └─ tela-helper.exe (Go)                   │  WebRTC    │  RTCPeerConnection │
+│        ├─ ffmpeg: captura WGC + encode GPU ─┼──vídeo────▶│  (decodifica na    │
+│        ├─ WASAPI por processo → ffmpeg Opus─┼──áudio────▶│   placa de vídeo)  │
+│        ├─ Pion WebRTC (1 encode, N envios)  │            └────────────────────┘
+│        ├─ WebSocket de sinalização (TCP 47800)          (outros espectadores...)
+│        └─ responde à descoberta (UDP 47801)  ◀── "quem está ao vivo?" (broadcast)
+└─────────────────────────────────────────────┘
+```
+
+- **helper/** — Go. Captura com Windows Graphics Capture (`gfxcapture` do ffmpeg), escala e converte cor na GPU, codifica com NVENC/AMF/QSV (testados nessa ordem, com fallback para x264). O H.264 é escrito uma vez num track do Pion compartilhado por todos os espectadores. ICE só nos IPs do ZeroTier, uma porta UDP fixa, sem STUN/TURN/mDNS. O áudio usa WASAPI *process loopback* (COM chamado direto do Go, sem cgo).
+- **app/** — Electron. Tela inicial, descoberta, seleção de captura com miniaturas, espectador (grade com várias transmissões).
+- **Ajuste automático** — a saúde de cada espectador vem dos relatórios RTCP (perda e ping); o atraso do encoder indica PC sobrecarregado. Uma "escada" desce bitrate → FPS → resolução e volta aos poucos. Troca de qualidade sem piscar (o ffmpeg novo assume no primeiro keyframe).
+
+## Desenvolvimento
+
+Requisitos: Node.js 22+, Go 1.24+, e o `ffmpeg.exe` 8.0+ (build GPL com `gfxcapture`, AMF/NVENC/QSV, libx264 e libopus — por exemplo o de [FFmpeg-Builds](https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases)) em `helper/bin/ffmpeg.exe`.
+
+```bat
+cd helper
+go build -o bin/tela-helper.exe .
+
+cd ..\app
+npm install
+node node_modules/electron/install.js   & rem se o npm bloquear o download do Electron
+iniciar.cmd                             & rem abre o app em modo de desenvolvimento
+```
+
+Atalhos de teste em `app/`:
+- `iniciar-espectador-teste.cmd` — segunda janela que consegue assistir a transmissão do próprio PC.
+- `testar-varias-transmissoes.cmd` — simula duas pessoas ao vivo.
+- `helper/cmd/testviewer` — espectador sintético (`-n` espectadores, `-freeze` para simular um travado).
+
+### Gerar o Tela.exe
+
+```bat
+cd app
+npm run dist
+```
+
+Saída: `dist/Tela.exe`. O electron-builder monta o app (`dist/win-unpacked`) e o
+`tools/build-portable.js` embrulha num exe portátil com NSIS que descompacta só na
+primeira vez (o alvo `portable` do electron-builder descompactava ~400 MB a cada
+abertura). Ícone e imagem de abertura: `npm run assets`.

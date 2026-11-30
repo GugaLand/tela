@@ -1,7 +1,7 @@
 {
   "name": "tela",
   "productName": "Tela",
-  "version": "0.4.0",
+  "version": "1.0.0",
   "description": "Compartilhamento de tela pela rede ZeroTier",
   "main": "src/main.js",
   "private": true,
@@ -9,10 +9,39 @@
   "license": "UNLICENSED",
   "type": "commonjs",
   "scripts": {
-    "start": "electron ."
+    "start": "electron .",
+    "assets": "electron tools/make-assets.js",
+    "build:helper": "cd ../helper && go build -trimpath -ldflags=\"-s -w\" -o bin/tela-helper.exe .",
+    "dist": "npm run build:helper && electron-builder --win dir --x64 && node tools/build-portable.js"
   },
   "devDependencies": {
     "electron": "^45.5.0",
     "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "br.tela.compartilhar",
+    "productName": "Tela",
+    "copyright": "Uso entre amigos",
+    "directories": {
+      "output": "../dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**/*",
+      "build/icon.png",
+      "package.json"
+    ],
+    "extraResources": [
+      { "from": "../helper/bin/tela-helper.exe", "to": "bin/tela-helper.exe" },
+      { "from": "../helper/bin/ffmpeg.exe", "to": "bin/ffmpeg.exe" }
+    ],
+    "asar": true,
+    "compression": "normal",
+    "electronLanguages": ["pt-BR", "en-US"],
+    "win": {
+      "target": [{ "target": "dir", "arch": ["x64"] }],
+      "icon": "build/icon.ico"
+    }
+
   }
 }
