@@ -281,3 +281,354 @@ body.theme-neon .spinner { border-top-color: var(--sun-2); border-right-color: v
 
 .self-badge { font-family: var(--display); font-stretch: condensed; font-style: italic; background: var(--sunset); color: #1a0612; border-radius: 3px; }
 .self-card { border-color: rgba(255, 255, 255, .25); }
+
+/* =====================================================================
+   Temas extras: Aurora, Oceano, Sakura e Grafite.
+   Cada um tem cenário próprio (sem sol, mar e palmeiras), letras retas
+   e botões arredondados. Cada tema define só as variáveis; o bloco
+   "body.theme-var" lá embaixo aplica as cores no resto do app.
+     --accent / --accent-rgb  cor de destaque (bordas, brilhos)
+     --deep-rgb               cor mais escura (barras, sombras)
+     --panel-rgb              fundo dos cartões e menus
+     --sky, --preview, --modal-top
+   ===================================================================== */
+
+/* camadas extras: escondidas por padrão (Pôr do sol e Neon não usam) */
+#scene .aurora, #scene .rays, #scene .blobs, #scene .mountains,
+#scene .bubbles, #scene .petals, #scene .branch { display: none; }
+#scene .aurora, #scene .rays, #scene .blobs, #scene .bubbles, #scene .petals { position: absolute; inset: 0; }
+#scene .aurora span, #scene .blobs span, #scene .bubbles span, #scene .petals span { position: absolute; display: block; }
+
+/* nos temas extras, sai o cenário do pôr do sol */
+body.theme-var #scene .sun, body.theme-var #scene .sun-glow,
+body.theme-var #scene .sea, body.theme-var #scene .palms { display: none; }
+body.theme-var #scene .stars { display: none; }
+
+/* ---------- Aurora: aurora boreal sobre montanhas ---------- */
+body.theme-aurora {
+  --bg: #07142a;
+  --bg-2: rgba(7, 20, 42, .8);
+  --bg-3: #040a17;
+  --text: #e8fff8;
+  --muted: #9dbfc4;
+  --brand: #4ef2b5;
+  --brand-hover: #7af7c9;
+  --sun-1: #e8fff8;
+  --sun-2: #4ef2b5;
+  --sun-3: #40c8ff;
+  --sunset: linear-gradient(90deg, #4ef2b5 0%, #40c8ff 60%, #a58bff 100%);
+  --accent: #4ef2b5;
+  --accent-rgb: 78, 242, 181;
+  --deep-rgb: 4, 10, 23;
+  --panel-rgb: 8, 22, 44;
+  --modal-top: #0c2440;
+  --sky: linear-gradient(180deg, #02060f 0%, #061230 40%, #0b2a4a 75%, #12395a 100%);
+  --preview:
+    radial-gradient(ellipse 80% 22% at 40% 30%, rgba(78, 242, 181, .6), transparent 70%),
+    radial-gradient(ellipse 60% 18% at 65% 45%, rgba(64, 200, 255, .45), transparent 70%),
+    linear-gradient(180deg, #040a17 0%, #0b2a4a 100%);
+}
+body.theme-aurora #scene .stars { display: block; inset: 0 0 35% 0; opacity: .8; }
+body.theme-aurora #scene .aurora { display: block; overflow: hidden; }
+body.theme-aurora #scene .aurora span {
+  left: -25%; width: 150%; height: 34%; border-radius: 50%;
+  filter: blur(42px); mix-blend-mode: screen; opacity: .75;
+  animation: aurora-drift 22s ease-in-out infinite alternate;
+}
+body.theme-aurora #scene .aurora span:nth-child(1) {
+  top: 6%; background: linear-gradient(90deg, transparent 5%, rgba(78, 242, 181, .9) 35%, rgba(64, 200, 255, .6) 60%, transparent 90%);
+  transform: skewY(-7deg);
+}
+body.theme-aurora #scene .aurora span:nth-child(2) {
+  top: 20%; height: 24%; animation-duration: 28s; animation-delay: -9s; opacity: .6;
+  background: linear-gradient(90deg, transparent 10%, rgba(165, 139, 255, .75) 40%, rgba(78, 242, 181, .5) 70%, transparent 95%);
+  transform: skewY(5deg);
+}
+body.theme-aurora #scene .aurora span:nth-child(3) {
+  top: 0; height: 20%; animation-duration: 18s; animation-delay: -4s; opacity: .45;
+  background: linear-gradient(90deg, transparent 20%, rgba(64, 200, 255, .8) 50%, transparent 85%);
+  transform: skewY(-3deg);
+}
+@keyframes aurora-drift {
+  0%   { translate: -7% 0; opacity: .45; }
+  50%  { opacity: .85; }
+  100% { translate: 7% 3%; opacity: .55; }
+}
+body.theme-aurora #scene .mountains {
+  display: block; position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 48%;
+}
+body.theme-aurora #scene .mountains .far { fill: #0c2442; }
+body.theme-aurora #scene .mountains .snow { fill: #9fc3d9; opacity: .55; }
+body.theme-aurora #scene .mountains .near { fill: #040a17; }
+
+/* ---------- Oceano: fundo do mar com raios de luz e bolhas ---------- */
+body.theme-oceano {
+  --bg: #06304f;
+  --bg-2: rgba(6, 48, 79, .8);
+  --bg-3: #021320;
+  --text: #e8f8ff;
+  --muted: #9cc4d9;
+  --brand: #3ecfff;
+  --brand-hover: #6edcff;
+  --sun-1: #e8f8ff;
+  --sun-2: #3ecfff;
+  --sun-3: #2be0c8;
+  --sunset: linear-gradient(90deg, #6ee7ff 0%, #3ecfff 45%, #2be0c8 100%);
+  --accent: #3ecfff;
+  --accent-rgb: 62, 207, 255;
+  --deep-rgb: 2, 19, 32;
+  --panel-rgb: 4, 32, 54;
+  --modal-top: #0a3d62;
+  --sky: linear-gradient(180deg, #1580b8 0%, #0b4f7a 22%, #06304f 55%, #031a2e 80%, #010b15 100%);
+  --preview:
+    radial-gradient(ellipse 70% 60% at 50% -10%, rgba(140, 225, 255, .55), transparent 70%),
+    linear-gradient(180deg, #0b4f7a 0%, #031a2e 100%);
+}
+body.theme-oceano #scene .rays {
+  display: block; inset: -20% -10% 20% -10%; transform-origin: 50% 0;
+  background: repeating-linear-gradient(100deg,
+    transparent 0 70px, rgba(170, 235, 255, .09) 70px 120px, transparent 120px 190px,
+    rgba(170, 235, 255, .05) 190px 210px, transparent 210px 300px);
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, rgba(0, 0, 0, .5) 45%, transparent 80%);
+  animation: rays-sway 16s ease-in-out infinite alternate;
+}
+@keyframes rays-sway { from { rotate: -2.5deg; } to { rotate: 2.5deg; } }
+body.theme-oceano #scene .bubbles { display: block; overflow: hidden; }
+body.theme-oceano #scene .bubbles span {
+  bottom: -30px; width: 10px; height: 10px; border-radius: 50%;
+  border: 1px solid rgba(200, 240, 255, .45);
+  background: radial-gradient(circle at 32% 30%, rgba(255, 255, 255, .7) 0 18%, rgba(200, 240, 255, .08) 40%);
+  animation: bubble-rise 14s linear infinite;
+}
+body.theme-oceano #scene .bubbles span:nth-child(1)  { left: 6%;  animation-duration: 13s; animation-delay: -2s; }
+body.theme-oceano #scene .bubbles span:nth-child(2)  { left: 14%; width: 6px; height: 6px; animation-duration: 10s; animation-delay: -7s; }
+body.theme-oceano #scene .bubbles span:nth-child(3)  { left: 23%; width: 14px; height: 14px; animation-duration: 17s; animation-delay: -11s; }
+body.theme-oceano #scene .bubbles span:nth-child(4)  { left: 37%; width: 7px; height: 7px; animation-duration: 12s; animation-delay: -4s; }
+body.theme-oceano #scene .bubbles span:nth-child(5)  { left: 48%; animation-duration: 15s; animation-delay: -13s; }
+body.theme-oceano #scene .bubbles span:nth-child(6)  { left: 59%; width: 5px; height: 5px; animation-duration: 9s; animation-delay: -1s; }
+body.theme-oceano #scene .bubbles span:nth-child(7)  { left: 68%; width: 12px; height: 12px; animation-duration: 16s; animation-delay: -6s; }
+body.theme-oceano #scene .bubbles span:nth-child(8)  { left: 79%; width: 8px; height: 8px; animation-duration: 11s; animation-delay: -9s; }
+body.theme-oceano #scene .bubbles span:nth-child(9)  { left: 88%; width: 16px; height: 16px; animation-duration: 19s; animation-delay: -3s; }
+body.theme-oceano #scene .bubbles span:nth-child(10) { left: 95%; width: 6px; height: 6px; animation-duration: 10s; animation-delay: -5s; }
+@keyframes bubble-rise {
+  0%   { transform: translate(0, 0); opacity: 0; }
+  10%  { opacity: 1; }
+  50%  { transform: translate(14px, -55vh); }
+  90%  { opacity: .8; }
+  100% { transform: translate(-8px, -112vh); opacity: 0; }
+}
+
+/* ---------- Sakura: galho de cerejeira e pétalas caindo ---------- */
+body.theme-sakura {
+  --bg: #2a1838;
+  --bg-2: rgba(42, 24, 56, .8);
+  --bg-3: #1a0e24;
+  --text: #fff2f8;
+  --muted: #dcb9cf;
+  --brand: #ff8fc3;
+  --brand-hover: #ffadd3;
+  --sun-1: #fff2f8;
+  --sun-2: #ffb7d5;
+  --sun-3: #ff8fc3;
+  --sunset: linear-gradient(90deg, #ff8fc3 0%, #ffb7d5 50%, #c9a7ff 100%);
+  --accent: #ff8fc3;
+  --accent-rgb: 255, 143, 195;
+  --deep-rgb: 26, 14, 36;
+  --panel-rgb: 38, 20, 50;
+  --modal-top: #3a1f4d;
+  --sky: linear-gradient(180deg, #1f1030 0%, #3a1f4d 28%, #6e3a72 55%, #b8628f 80%, #f2a7c3 100%);
+  --preview:
+    radial-gradient(ellipse 70% 50% at 50% 115%, rgba(255, 183, 213, .7), transparent 70%),
+    linear-gradient(170deg, #3a1f4d 0%, #6e3a72 60%, #b8628f 100%);
+}
+body.theme-sakura #scene .blobs { display: block; }
+body.theme-sakura #scene .blobs span {
+  width: 220px; height: 220px; border-radius: 50%; filter: blur(50px);
+  background: rgba(255, 183, 213, .35);
+  animation: blob-float 26s ease-in-out infinite alternate;
+}
+body.theme-sakura #scene .blobs span:nth-child(1) { left: 8%;  top: 55%; }
+body.theme-sakura #scene .blobs span:nth-child(2) { left: 42%; top: 30%; width: 300px; height: 300px; background: rgba(201, 167, 255, .25); animation-delay: -8s; }
+body.theme-sakura #scene .blobs span:nth-child(3) { left: 70%; top: 60%; animation-delay: -15s; }
+body.theme-sakura #scene .blobs span:nth-child(4) { left: 25%; top: 10%; width: 160px; height: 160px; animation-delay: -4s; }
+body.theme-sakura #scene .branch {
+  display: block; position: absolute; top: 58px; right: 0; width: min(50%, 620px); height: auto;
+}
+body.theme-sakura #scene .branch .wood { fill: none; stroke: #2a1328; stroke-width: 11; stroke-linecap: round; }
+body.theme-sakura #scene .branch .wood.thin { stroke-width: 5; }
+body.theme-sakura #scene .branch .blooms { fill: #ffc4dc; }
+body.theme-sakura #scene .branch .blooms use:nth-child(3n) { fill: #ff9ec9; }
+body.theme-sakura #scene .branch .blooms use:nth-child(4n+1) { fill: #ffe0ee; }
+body.theme-sakura #scene .branch .core { fill: #c2457f; }
+body.theme-sakura #scene .petals { display: block; overflow: hidden; }
+body.theme-sakura #scene .petals span {
+  top: -20px; width: 13px; height: 10px; border-radius: 100% 0 100% 0;
+  background: linear-gradient(135deg, #ffe0ee, #ff9ec9);
+  opacity: .9; animation: petal-fall 15s linear infinite;
+}
+body.theme-sakura #scene .petals span:nth-child(1)  { left: 4%;  animation-duration: 14s; animation-delay: -3s; }
+body.theme-sakura #scene .petals span:nth-child(2)  { left: 12%; animation-duration: 18s; animation-delay: -12s; transform: scale(.7); }
+body.theme-sakura #scene .petals span:nth-child(3)  { left: 21%; animation-duration: 13s; animation-delay: -7s; }
+body.theme-sakura #scene .petals span:nth-child(4)  { left: 30%; animation-duration: 20s; animation-delay: -1s; }
+body.theme-sakura #scene .petals span:nth-child(5)  { left: 39%; animation-duration: 16s; animation-delay: -10s; }
+body.theme-sakura #scene .petals span:nth-child(6)  { left: 47%; animation-duration: 12s; animation-delay: -5s; }
+body.theme-sakura #scene .petals span:nth-child(7)  { left: 55%; animation-duration: 17s; animation-delay: -14s; }
+body.theme-sakura #scene .petals span:nth-child(8)  { left: 62%; animation-duration: 15s; animation-delay: -2s; }
+body.theme-sakura #scene .petals span:nth-child(9)  { left: 70%; animation-duration: 19s; animation-delay: -9s; }
+body.theme-sakura #scene .petals span:nth-child(10) { left: 77%; animation-duration: 13s; animation-delay: -6s; }
+body.theme-sakura #scene .petals span:nth-child(11) { left: 84%; animation-duration: 16s; animation-delay: -11s; }
+body.theme-sakura #scene .petals span:nth-child(12) { left: 90%; animation-duration: 14s; animation-delay: -4s; }
+body.theme-sakura #scene .petals span:nth-child(13) { left: 66%; animation-duration: 21s; animation-delay: -17s; }
+body.theme-sakura #scene .petals span:nth-child(14) { left: 96%; animation-duration: 18s; animation-delay: -8s; }
+@keyframes petal-fall {
+  0%   { translate: 0 0; rotate: 0deg; opacity: 0; }
+  8%   { opacity: .9; }
+  25%  { translate: 40px 28vh; }
+  50%  { translate: -10px 55vh; rotate: 260deg; }
+  75%  { translate: 50px 82vh; }
+  100% { translate: 10px 110vh; rotate: 540deg; opacity: .7; }
+}
+
+/* ---------- Grafite: escuro e limpo, com manchas de cor se mexendo ---------- */
+body.theme-grafite {
+  --bg: #121318;
+  --bg-2: rgba(22, 23, 30, .8);
+  --bg-3: #0b0c10;
+  --text: #ececf3;
+  --muted: #9a9cab;
+  --brand: #8b7bff;
+  --brand-hover: #a597ff;
+  --sun-1: #ffffff;
+  --sun-2: #a597ff;
+  --sun-3: #8b7bff;
+  --sunset: linear-gradient(90deg, #a597ff 0%, #7c9bff 50%, #4fd1ff 100%);
+  --accent: #8b7bff;
+  --accent-rgb: 139, 123, 255;
+  --deep-rgb: 11, 12, 16;
+  --panel-rgb: 24, 25, 33;
+  --modal-top: #1b1c25;
+  --sky: #121318;
+  --preview:
+    radial-gradient(circle at 25% 30%, rgba(139, 123, 255, .6), transparent 50%),
+    radial-gradient(circle at 80% 80%, rgba(79, 209, 255, .45), transparent 50%),
+    #1b1c25;
+}
+body.theme-grafite #scene .blobs { display: block; overflow: hidden; }
+body.theme-grafite #scene .blobs span {
+  width: 520px; height: 520px; border-radius: 50%; filter: blur(90px); opacity: .45;
+  animation: blob-float 30s ease-in-out infinite alternate;
+}
+body.theme-grafite #scene .blobs span:nth-child(1) { left: -6%; top: -10%; background: #5b4bff; }
+body.theme-grafite #scene .blobs span:nth-child(2) { right: -8%; bottom: -15%; background: #1fa8ff; animation-delay: -10s; opacity: .35; }
+body.theme-grafite #scene .blobs span:nth-child(3) { left: 40%; top: 35%; width: 380px; height: 380px; background: #b04bff; animation-delay: -18s; opacity: .25; }
+body.theme-grafite #scene .blobs span:nth-child(4) { display: none; }
+@keyframes blob-float {
+  from { translate: 0 0; scale: 1; }
+  to   { translate: 60px -40px; scale: 1.15; }
+}
+
+/* ===================================================================
+   Bloco comum dos temas extras
+   =================================================================== */
+body.theme-var #scene .sky { background: var(--sky); }
+body.theme-var #scene .vignette {
+  background:
+    linear-gradient(180deg, rgba(var(--deep-rgb), .45) 0%, rgba(var(--deep-rgb), 0) 25%, rgba(var(--deep-rgb), 0) 60%, rgba(var(--deep-rgb), .55) 100%),
+    radial-gradient(ellipse at center, transparent 60%, rgba(var(--deep-rgb), .45) 100%);
+}
+
+/* letras retas, sem caixa alta forçada */
+body.theme-var .disp, body.theme-var .live-section h2, body.theme-var .modal-head h3,
+body.theme-var .empty-title, body.theme-var .live-card .name, body.theme-var .btn.big,
+body.theme-var .tab, body.theme-var .qp-label, body.theme-var .field-label,
+body.theme-var .audio-head, body.theme-var #titlebar .brand, body.theme-var .btn.primary,
+body.theme-var .btn.danger, body.theme-var .live-card .preview .play, body.theme-var .my-live-title,
+body.theme-var .seg button, body.theme-var .watch-who #watch-name, body.theme-var .text-btn,
+body.theme-var .tile-label .tile-name, body.theme-var .theme-opt, body.theme-var .live-badge {
+  font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  font-style: normal; font-stretch: normal; text-transform: none; letter-spacing: -.005em;
+}
+body.theme-var .live-section h2 { font-size: 30px; font-weight: 700; line-height: 1.25; filter: none; }
+body.theme-var .modal-head h3 { font-size: 24px; font-weight: 700; }
+body.theme-var .empty-title { font-size: 24px; font-weight: 700; text-shadow: 0 2px 12px rgba(var(--deep-rgb), .8); }
+body.theme-var .empty-sub { color: var(--text); text-shadow: 0 1px 8px rgba(var(--deep-rgb), .9); }
+body.theme-var .live-card .name { font-size: 17px; font-weight: 650; }
+body.theme-var .qp-label, body.theme-var .field-label, body.theme-var .audio-head {
+  text-transform: uppercase; letter-spacing: .06em; font-size: 11px; font-weight: 700; color: var(--muted);
+}
+body.theme-var .live-badge { font-size: 11px; font-weight: 700; letter-spacing: .04em; border-radius: 6px; padding: 2px 7px; }
+body.theme-var #titlebar .brand { font-size: 14px; font-weight: 700; }
+
+/* barras de cima e de baixo: vidro fosco */
+body.theme-var .topbar, body.theme-var .bottombar {
+  background: rgba(var(--deep-rgb), .45); backdrop-filter: blur(14px);
+  box-shadow: none; border: 0;
+}
+body.theme-var .topbar { border-bottom: 1px solid rgba(255, 255, 255, .07); }
+body.theme-var .bottombar { border-top: 1px solid rgba(255, 255, 255, .07); }
+
+/* cartões "Ao vivo" */
+body.theme-var .live-card {
+  background: rgba(var(--panel-rgb), .6); border: 1px solid rgba(255, 255, 255, .1);
+  border-radius: 16px; backdrop-filter: blur(14px); overflow: hidden;
+}
+body.theme-var .live-card:hover {
+  background: rgba(var(--panel-rgb), .78); border-color: rgba(var(--accent-rgb), .7);
+  box-shadow: 0 12px 36px rgba(var(--deep-rgb), .6), 0 0 0 1px rgba(var(--accent-rgb), .5), 0 0 30px rgba(var(--accent-rgb), .2);
+}
+body.theme-var .live-card .preview { background: var(--preview); }
+body.theme-var .live-card .preview .avatar { box-shadow: 0 0 0 3px rgba(255, 255, 255, .9), 0 8px 24px rgba(var(--deep-rgb), .5); }
+body.theme-var .live-card .preview .play { background: rgba(var(--deep-rgb), .55); backdrop-filter: blur(4px); font-size: 17px; font-weight: 600; }
+body.theme-var .empty-art { box-shadow: 0 0 40px rgba(var(--accent-rgb), .45); border-radius: 22px; }
+
+/* botões arredondados */
+body.theme-var .btn.primary {
+  clip-path: none; border-radius: 12px; color: rgb(var(--deep-rgb)); font-weight: 700;
+  padding-left: 22px; padding-right: 22px;
+  box-shadow: 0 6px 22px rgba(var(--accent-rgb), .35);
+}
+body.theme-var .btn.primary:hover { background: var(--sunset); filter: brightness(1.1); }
+body.theme-var .btn.big { font-size: 18px; padding: 12px 30px; }
+body.theme-var .btn.danger { clip-path: none; border-radius: 12px; font-size: 15px; font-weight: 700; }
+body.theme-var .btn.ghost:hover { color: var(--text-strong); }
+
+/* janelas */
+body.theme-var .modal-back { background: rgba(var(--deep-rgb), .6); backdrop-filter: blur(6px); }
+body.theme-var .modal {
+  background: linear-gradient(180deg, var(--modal-top) 0%, var(--bg) 100%);
+  border: 1px solid rgba(255, 255, 255, .1); border-radius: 18px;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, .55), 0 0 0 1px rgba(var(--accent-rgb), .12);
+}
+body.theme-var .modal-foot { background: rgba(var(--deep-rgb), .4); border-radius: 0 0 18px 18px; }
+body.theme-var .audio-panel { background: rgba(var(--deep-rgb), .4); }
+body.theme-var .tab { font-size: 15px; font-weight: 600; border-radius: 8px; }
+body.theme-var .tab.active { color: var(--text-strong); background: rgba(var(--accent-rgb), .14); box-shadow: none; }
+body.theme-var .source.selected { border-color: var(--accent); background: rgba(var(--accent-rgb), .12); box-shadow: 0 0 18px rgba(var(--accent-rgb), .3); }
+body.theme-var .seg { clip-path: none; border-radius: 10px; background: rgba(var(--deep-rgb), .7); }
+body.theme-var .seg button { border-radius: 7px; font-size: 14px; font-weight: 600; }
+body.theme-var .seg button.on { background: var(--sunset); color: rgb(var(--deep-rgb)); }
+body.theme-var .audio-row input, body.theme-var .volume input[type=range],
+body.theme-var .check-row input { accent-color: var(--accent); }
+body.theme-var .input { background: rgba(var(--deep-rgb), .7); border-radius: 10px; }
+body.theme-var .input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(var(--accent-rgb), .2); }
+body.theme-var .link { color: var(--accent); }
+body.theme-var .theme-opt { border-radius: 12px; font-size: 12px; font-weight: 600; }
+body.theme-var .theme-opt.on { border-color: var(--accent); box-shadow: 0 0 14px rgba(var(--accent-rgb), .3); }
+
+/* assistindo */
+body.theme-var .text-btn { font-size: 14px; font-weight: 600; }
+body.theme-var .text-btn:hover, body.theme-var .text-btn.on { background: rgba(var(--accent-rgb), .2); }
+body.theme-var .tiles:not(.single) .tile.audio-on { outline-color: var(--accent); box-shadow: 0 0 22px rgba(var(--accent-rgb), .4); }
+body.theme-var .tile-info, body.theme-var .add-menu {
+  background: rgba(var(--panel-rgb), .9); border: 1px solid rgba(255, 255, 255, .1); backdrop-filter: blur(12px); border-radius: 12px;
+}
+body.theme-var .add-item:hover { background: rgba(var(--accent-rgb), .16); }
+body.theme-var #watch.multi .watch-top, body.theme-var #watch.multi .watch-bottom { background: rgb(var(--deep-rgb)); }
+body.theme-var .spinner { border-top-color: var(--accent); border-right-color: rgba(var(--accent-rgb), .5); }
+
+/* o cenário some enquanto você assiste alguém (economiza placa de vídeo) */
+body:has(#watch:not([hidden])) #scene { display: none; }
+/* quem pediu "menos movimento" no Windows fica sem animações */
+@media (prefers-reduced-motion: reduce) {
+  #scene *, #scene *::before, #scene *::after { animation: none !important; }
+}

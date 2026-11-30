@@ -13,10 +13,14 @@
 
 <!-- ===== Tela inicial ===== -->
 <main id="home">
-  <!-- cenário: pôr do sol, mar e palmeiras (desenho original) -->
+  <!-- cenário: pôr do sol, mar e palmeiras (desenho original); os temas extras usam as outras camadas -->
   <div id="scene" aria-hidden="true">
     <div class="sky"></div>
     <div class="stars"></div>
+    <!-- camadas dos temas Aurora, Oceano, Sakura e Grafite (escondidas nos outros) -->
+    <div class="aurora"><span></span><span></span><span></span></div>
+    <div class="rays"></div>
+    <div class="blobs"><span></span><span></span><span></span><span></span></div>
     <div class="sun-glow"></div>
     <div class="sun"></div>
     <div class="sea"></div>
@@ -40,6 +44,33 @@
       <use href="#palm" transform="translate(330 275) scale(-.78 .78)"/>
       <use href="#palm" transform="translate(1450 170) scale(-1.15 1.15)"/>
       <use href="#palm" transform="translate(1270 310) scale(.68)"/>
+    </svg>
+    <svg class="mountains" viewBox="0 0 1600 400" preserveAspectRatio="xMidYMax slice">
+      <path class="far" d="M0 400V246l118-62 92 44 138-96 104 70 128-58 112 66 150-108 128 84 108-52 132 78 124-64 114 58 152-40v234z"/>
+      <path class="snow" d="M316 154L348 132 381 154 368 150 357 157 346 149 334 156 325 150zM806 128L842 102 882 128 869 123 857 131 845 122 832 130 818 123zM1041 152L1078 134 1108 152 1097 149 1087 155 1076 148 1064 154 1052 148z"/>
+      <path class="near" d="M0 400V296l150-42 130 54 140-74 140 66 140-36 140 56 140-64 140 46 140-58 140 66 120-34 80 22v102z"/>
+    </svg>
+    <div class="bubbles"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+    <div class="petals"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+    <svg class="branch" viewBox="0 0 640 320" preserveAspectRatio="xMaxYMin meet">
+      <defs>
+        <g id="bloom">
+          <circle cx="0" cy="-8" r="7"/><circle cx="7.6" cy="-2.5" r="7"/><circle cx="4.7" cy="6.5" r="7"/>
+          <circle cx="-4.7" cy="6.5" r="7"/><circle cx="-7.6" cy="-2.5" r="7"/>
+          <circle class="core" cx="0" cy="0" r="3"/>
+        </g>
+      </defs>
+      <path class="wood" d="M640 18C560 30 500 58 430 80 360 102 300 104 238 128 190 146 150 176 112 214"/>
+      <path class="wood thin" d="M470 66c-10 30-6 56 8 82M330 102c20 24 46 38 80 44M238 128c-24-20-52-28-86-26M180 160c8 26 24 44 46 56"/>
+      <g class="blooms">
+        <use href="#bloom" transform="translate(606 26) scale(1.3)"/><use href="#bloom" transform="translate(560 44) scale(1.1)"/>
+        <use href="#bloom" transform="translate(520 34) scale(.9)"/><use href="#bloom" transform="translate(478 150) scale(1.2)"/>
+        <use href="#bloom" transform="translate(462 104) scale(1)"/><use href="#bloom" transform="translate(410 148) scale(1.25)"/>
+        <use href="#bloom" transform="translate(372 92) scale(.95)"/><use href="#bloom" transform="translate(312 112) scale(1.1)"/>
+        <use href="#bloom" transform="translate(272 108) scale(.85)"/><use href="#bloom" transform="translate(150 100) scale(1.15)"/>
+        <use href="#bloom" transform="translate(196 140) scale(.9)"/><use href="#bloom" transform="translate(228 214) scale(1.2)"/>
+        <use href="#bloom" transform="translate(130 196) scale(1)"/><use href="#bloom" transform="translate(104 222) scale(.8)"/>
+      </g>
     </svg>
     <div class="vignette"></div>
   </div>
@@ -204,6 +235,10 @@
         <button class="theme-opt" data-theme="sunset"><span class="theme-swatch sw-sunset"></span>Pôr do sol</button>
         <button class="theme-opt" data-theme="neon"><span class="theme-swatch sw-neon"></span>Neon</button>
         <button class="theme-opt" data-theme="classic"><span class="theme-swatch sw-classic"></span>Clássico</button>
+        <button class="theme-opt" data-theme="aurora"><span class="theme-swatch sw-aurora"></span>Aurora</button>
+        <button class="theme-opt" data-theme="oceano"><span class="theme-swatch sw-oceano"></span>Oceano</button>
+        <button class="theme-opt" data-theme="sakura"><span class="theme-swatch sw-sakura"></span>Sakura</button>
+        <button class="theme-opt" data-theme="grafite"><span class="theme-swatch sw-grafite"></span>Grafite</button>
       </div>
 
       <label class="check-row">

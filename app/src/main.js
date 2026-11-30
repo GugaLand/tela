@@ -90,6 +90,10 @@ const THEMES = {
   sunset: { bg: '#140b26', bar: '#0b0617', symbols: '#f3ecff' },
   neon: { bg: '#060a1f', bar: '#03050f', symbols: '#e6f6ff' },
   classic: { bg: '#313338', bar: '#1e1f22', symbols: '#b5bac1' },
+  aurora: { bg: '#07142a', bar: '#040a17', symbols: '#e6fff7' },
+  oceano: { bg: '#06304f', bar: '#021320', symbols: '#e6f7ff' },
+  sakura: { bg: '#2a1838', bar: '#1a0e24', symbols: '#fff0f6' },
+  grafite: { bg: '#121318', bar: '#0b0c10', symbols: '#e8e8f0' },
 };
 const themeColors = () => THEMES[config.theme] || THEMES.sunset;
 function loadConfig() {

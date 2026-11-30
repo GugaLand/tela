@@ -728,12 +728,17 @@ $('#watch').addEventListener('mousemove', () => {
 });
 
 // ---------- Tema ----------
-// "sunset" e "neon" usam o theme.css (neon é uma variação por cima);
-// "classic" desliga o theme.css e fica só o estilo base.
+// Todos menos "classic" usam o theme.css; "classic" desliga o theme.css e fica
+// só o estilo base. Neon é uma variação do Pôr do sol (mesmo cenário).
+// Aurora, Oceano, Sakura e Grafite ganham "theme-var" + "theme-<nome>":
+// cenário próprio (sem sol e palmeiras), letras e botões mais limpos.
+const THEMES = ['sunset', 'neon', 'classic', 'aurora', 'oceano', 'sakura', 'grafite'];
+const VAR_THEMES = ['aurora', 'oceano', 'sakura', 'grafite'];
 function applyTheme(name) {
-  if (!['sunset', 'neon', 'classic'].includes(name)) name = 'sunset';
+  if (!THEMES.includes(name)) name = 'sunset';
   $('#theme-css').disabled = name === 'classic';
-  document.body.classList.toggle('theme-neon', name === 'neon');
+  for (const t of THEMES) document.body.classList.toggle(`theme-${t}`, t === name && t !== 'sunset' && t !== 'classic');
+  document.body.classList.toggle('theme-var', VAR_THEMES.includes(name));
   $$('.theme-opt').forEach((b) => b.classList.toggle('on', b.dataset.theme === name));
 }
 $$('.theme-opt').forEach((b) => b.addEventListener('click', async () => {
