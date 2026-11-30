@@ -5,13 +5,44 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; connect-src ws: http:; media-src 'self' blob: mediastream:; style-src 'self'; script-src 'self'">
 <title>Tela</title>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="theme.css">
 </head>
 <body>
 <div id="boot" class="boot"><div class="spinner"></div></div>
-<div id="titlebar"><span class="logo"><svg viewBox="0 0 24 24"><path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-6v2h3v1.5H7V19h3v-2H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/></svg></span>Tela</div>
+<div id="titlebar"><span class="logo"><svg viewBox="0 0 24 24"><path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-6v2h3v1.5H7V19h3v-2H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/></svg></span><span class="brand">Tela</span></div>
 
 <!-- ===== Tela inicial ===== -->
 <main id="home">
+  <!-- cenário: pôr do sol, mar e palmeiras (desenho original) -->
+  <div id="scene" aria-hidden="true">
+    <div class="sky"></div>
+    <div class="stars"></div>
+    <div class="sun-glow"></div>
+    <div class="sun"></div>
+    <div class="sea"></div>
+    <svg class="palms" viewBox="0 0 1600 600" preserveAspectRatio="xMidYMax slice">
+      <defs>
+        <path id="frond" d="M0 0 C50 -30 125 -24 196 32 C181 24 170 26 156 20 L162 37 C145 25 132 22 116 16 L120 33 C103 21 88 16 72 12 L74 27 C57 17 40 10 0 7 Z"/>
+        <g id="palm">
+          <path d="M-7 0 C-3 120 18 262 38 430 L62 430 C42 262 16 120 9 0 Z"/>
+          <use href="#frond" transform="rotate(-22)"/>
+          <use href="#frond" transform="rotate(8) scale(.95)"/>
+          <use href="#frond" transform="rotate(34) scale(.85)"/>
+          <use href="#frond" transform="scale(-1,1) rotate(-18)"/>
+          <use href="#frond" transform="scale(-1,1) rotate(12) scale(.92)"/>
+          <use href="#frond" transform="scale(-1,1) rotate(38) scale(.8)"/>
+          <use href="#frond" transform="rotate(-72) scale(.7)"/>
+          <use href="#frond" transform="scale(-1,1) rotate(-64) scale(.65)"/>
+          <circle cx="-5" cy="10" r="8"/><circle cx="7" cy="12" r="8"/><circle cx="1" cy="20" r="7"/>
+        </g>
+      </defs>
+      <use href="#palm" transform="translate(150 190) scale(1.1)"/>
+      <use href="#palm" transform="translate(330 275) scale(-.78 .78)"/>
+      <use href="#palm" transform="translate(1450 170) scale(-1.15 1.15)"/>
+      <use href="#palm" transform="translate(1270 310) scale(.68)"/>
+    </svg>
+    <div class="vignette"></div>
+  </div>
   <header class="topbar">
     <button id="me" class="me" title="Mudar seu nome">
       <span class="avatar" id="me-avatar"></span>

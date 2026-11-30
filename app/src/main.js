@@ -258,11 +258,11 @@ function createWindow() {
     height: 760,
     minWidth: 820,
     minHeight: 520,
-    backgroundColor: '#313338',
+    backgroundColor: '#140b26',
     title: 'Tela',
     icon: path.join(__dirname, '..', 'build', 'icon.png'),
     titleBarStyle: 'hidden',
-    titleBarOverlay: { color: '#1e1f22', symbolColor: '#b5bac1', height: 32 },
+    titleBarOverlay: { color: '#0b0617', symbolColor: '#f3ecff', height: 32 },
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,

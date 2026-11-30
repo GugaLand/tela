@@ -10,24 +10,37 @@ const out = path.join(__dirname, '..', 'build');
 const ICON_SVG = `
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
   <defs>
-    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#6d78ff"/><stop offset="1" stop-color="#4752c4"/>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2a0d55"/><stop offset=".55" stop-color="#c8256f"/><stop offset="1" stop-color="#ff8a3d"/>
     </linearGradient>
+    <linearGradient id="sun" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffe259"/><stop offset=".5" stop-color="#ff8a3d"/><stop offset="1" stop-color="#ff2e88"/>
+    </linearGradient>
+    <clipPath id="screen"><rect x="58" y="76" width="140" height="84" rx="6"/></clipPath>
   </defs>
-  <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#g)"/>
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#bg)"/>
   <rect x="44" y="62" width="168" height="112" rx="14" fill="#fff"/>
-  <rect x="58" y="76" width="140" height="84" rx="6" fill="#4752c4"/>
+  <g clip-path="url(#screen)">
+    <rect x="58" y="76" width="140" height="84" fill="#2a0d55"/>
+    <circle cx="128" cy="140" r="40" fill="url(#sun)"/>
+    <rect x="58" y="134" width="140" height="4" fill="#2a0d55"/>
+    <rect x="58" y="143" width="140" height="5" fill="#2a0d55"/>
+    <rect x="58" y="152" width="140" height="8" fill="#2a0d55"/>
+  </g>
   <rect x="112" y="174" width="32" height="20" fill="#fff"/>
   <rect x="84" y="192" width="88" height="14" rx="7" fill="#fff"/>
-  <circle cx="186" cy="88" r="20" fill="#f23f43" stroke="#fff" stroke-width="7"/>
+  <circle cx="186" cy="88" r="20" fill="#ff2e63" stroke="#fff" stroke-width="7"/>
 </svg>`;
 
-const SPLASH_HTML = `<!doctype html><html><body style="margin:0;width:480px;height:270px;background:#313338;
-  display:grid;place-items:center;font-family:'Segoe UI',sans-serif;overflow:hidden">
-  <div style="display:grid;justify-items:center;gap:14px">
-    <div style="width:96px;height:96px">${ICON_SVG.replace('width="256" height="256"', 'width="96" height="96"')}</div>
-    <div style="color:#f2f3f5;font-size:30px;font-weight:700;letter-spacing:.5px">Tela</div>
-    <div style="color:#949ba4;font-size:15px">Abrindo…</div>
+const SPLASH_HTML = `<!doctype html><html><body style="margin:0;width:480px;height:270px;overflow:hidden;
+  background:linear-gradient(180deg,#120926 0%,#2a0d55 35%,#8a1f6e 65%,#ff6a5c 85%,#ffb04a 100%);
+  display:grid;place-items:center;font-family:Bahnschrift,'Segoe UI',sans-serif">
+  <div style="display:grid;justify-items:center;gap:10px">
+    <div style="width:96px;height:96px;filter:drop-shadow(0 6px 18px rgba(11,6,23,.6))">${ICON_SVG.replace('width="256" height="256"', 'width="96" height="96"')}</div>
+    <div style="font-size:46px;font-weight:800;font-style:italic;font-stretch:condensed;letter-spacing:1px;line-height:1;
+      background:linear-gradient(90deg,#ff2e88,#ff6a3d 55%,#ffc23f);-webkit-background-clip:text;color:transparent;
+      filter:drop-shadow(0 2px 0 rgba(11,6,23,.7))">TELA</div>
+    <div style="color:#fff;font-size:15px;font-style:italic;text-transform:uppercase;letter-spacing:2px;opacity:.9">Abrindo…</div>
   </div></body></html>`;
 
 async function render(html, w, h) {
