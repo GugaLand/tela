@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"math"
 	"net"
 	"net/http"
 	"strings"
@@ -46,11 +47,14 @@ type viewer struct {
 	healthMu sync.Mutex
 	health   ViewerHealth
 	lastRR   time.Time
-	id       int64
-	pc       *webrtc.PeerConnection
-	ws       *websocket.Conn
-	wsMu     sync.Mutex
-	addr     string
+	// histórico de ping (últimos segundos) e sequências de leituras ruins
+	rttHist               []rttSample
+	lossStreak, rttStreak int
+	id                    int64
+	pc                    *webrtc.PeerConnection
+	ws                    *websocket.Conn
+	wsMu                  sync.Mutex
+	addr                  string
 }
 
 func (v *viewer) send(msg any) error {
@@ -179,7 +183,7 @@ func (b *Broadcaster) Health() []ViewerHealth {
 		}
 		v.healthMu.Lock()
 		if !v.lastRR.IsZero() && time.Since(v.lastRR) < 6*time.Second {
-			v.health.Congested = isCongested(&v.health)
+			v.evaluateLocked()
 			v.health.Who = v.addr
 			out = append(out, v.health)
 		} else if !v.lastRR.IsZero() {
@@ -321,6 +325,10 @@ func (b *Broadcaster) infoSnapshot() any {
 }
 
 func (b *Broadcaster) readRTCP(v *viewer, s *webrtc.RTPSender) {
+	var videoSSRC webrtc.SSRC
+	if enc := s.GetParameters().Encodings; len(enc) > 0 {
+		videoSSRC = enc[0].SSRC
+	}
 	for {
 		pkts, _, err := s.ReadRTCP()
 		if err != nil {
@@ -335,11 +343,15 @@ func (b *Broadcaster) readRTCP(v *viewer, s *webrtc.RTPSender) {
 				b.pliCount.Add(1)
 			case *rtcp.ReceiverReport:
 				for _, r := range p.Reports {
-					v.updateHealth(r)
+					if videoSSRC == 0 || webrtc.SSRC(r.SSRC) == videoSSRC {
+						v.updateHealth(r)
+					}
 				}
 			case *rtcp.SenderReport:
 				for _, r := range p.Reports {
-					v.updateHealth(r)
+					if videoSSRC == 0 || webrtc.SSRC(r.SSRC) == videoSSRC {
+						v.updateHealth(r)
+					}
 				}
 			}
 		}
@@ -351,19 +363,58 @@ func (b *Broadcaster) readRTCP(v *viewer, s *webrtc.RTPSender) {
 func (v *viewer) updateHealth(r rtcp.ReceptionReport) {
 	v.healthMu.Lock()
 	defer v.healthMu.Unlock()
-	v.lastRR = time.Now()
+	now := time.Now()
+	v.lastRR = now
 	v.health.Loss = float64(r.FractionLost) / 256
 	v.health.HaveLSR = r.LastSenderReport != 0
 	if r.LastSenderReport != 0 {
-		now := ntpCompact(time.Now())
-		rtt := float64(now-r.LastSenderReport-r.Delay) / 65536
+		rtt := float64(ntpCompact(now)-r.LastSenderReport-r.Delay) / 65536
 		if rtt >= 0 && rtt < 10 {
 			v.health.RTT = rtt
-			if v.health.BaseRTT == 0 || rtt < v.health.BaseRTT {
-				v.health.BaseRTT = rtt
+			v.rttHist = append(v.rttHist, rttSample{now, rtt})
+			// guarda só os últimos 10 s
+			i := 0
+			for i < len(v.rttHist) && now.Sub(v.rttHist[i].at) > 10*time.Second {
+				i++
 			}
+			v.rttHist = v.rttHist[i:]
 		}
 	}
+}
+
+type rttSample struct {
+	at  time.Time
+	rtt float64
+}
+
+// evaluateLocked decide se este espectador está com problema de rede.
+//   - Perda de pacotes é o sinal principal: acima de 5% em 2 leituras seguidas
+//     (ou acima de 15% de uma vez).
+//   - Ping só conta se SUBIR em relação aos últimos 6 s e ficar alto por 5
+//     leituras seguidas (10 s). Quando o ZeroTier troca de caminho (direto ↔
+//     retransmitido), o ping muda de patamar e fica estável: isso não é
+//     congestionamento e não deve derrubar a qualidade.
+func (v *viewer) evaluateLocked() {
+	h := &v.health
+	base := 0.0
+	cut := time.Now().Add(-6 * time.Second)
+	for _, s := range v.rttHist {
+		if s.at.After(cut) && (base == 0 || s.rtt < base) {
+			base = s.rtt
+		}
+	}
+	h.BaseRTT = base
+	if h.Loss > 0.05 {
+		v.lossStreak++
+	} else {
+		v.lossStreak = 0
+	}
+	if base > 0 && h.RTT > base+math.Max(0.15, base*0.5) {
+		v.rttStreak++
+	} else {
+		v.rttStreak = 0
+	}
+	h.Congested = h.Loss > 0.15 || v.lossStreak >= 2 || v.rttStreak >= 5
 }
 
 func ntpCompact(t time.Time) uint32 {

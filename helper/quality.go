@@ -208,17 +208,6 @@ func (q *QualityCtl) ViewersLeft() {
 	}
 }
 
-// isCongested avalia um espectador: perda acima de 5% ou ping subindo muito.
-func isCongested(h *ViewerHealth) bool {
-	if h.Loss > 0.05 {
-		return true
-	}
-	if h.BaseRTT > 0 && h.RTT > h.BaseRTT+0.15 && h.RTT > h.BaseRTT*2 {
-		return true
-	}
-	return false
-}
-
 // ---- simulação para testes (variáveis de ambiente, só desenvolvimento) ----
 // TELA_FAKE_CONGESTION=10-40  → espectadores "congestionados" entre 10 s e 40 s
 // TELA_FAKE_OVERLOAD=10-30    → encoder "lento" entre 10 s e 30 s
