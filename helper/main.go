@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"flag"
+	"fmt"
 	"io"
 	"log"
 	"os"
@@ -264,6 +265,7 @@ func serve(fs *flag.FlagSet, args []string, port *int, ipFlag *string, watchStdi
 	id := randomID()
 	ladder := buildLadder(src.NativeW, src.NativeH, *res, *fps)
 	ctl := newEncoderCtl(ff, spec, params, b)
+	b.SetVideoBitrate(params.BitrateKbps)
 	announce := func() Announcement {
 		p := ctl.Params()
 		return Announcement{ID: id, Name: *name, Title: *title, Port: *port,
@@ -345,6 +347,7 @@ func serve(fs *flag.FlagSet, args []string, port *int, ipFlag *string, watchStdi
 		"width": w, "height": h, "fps": *fps})
 
 	// A cada 2 s: mede a saúde de cada espectador e ajusta a qualidade.
+	diagTick := 0
 	go func() {
 		t := time.NewTicker(2 * time.Second)
 		defer t.Stop()
@@ -358,6 +361,10 @@ func serve(fs *flag.FlagSet, args []string, port *int, ipFlag *string, watchStdi
 				}
 				hs := b.Health()
 				q.Tick(hs)
+				diagTick++
+				if diagTick%5 == 0 { // a cada 10 s: registro para diagnosticar problemas
+					logDiag(b, ctl, hs)
+				}
 				if os.Getenv("TELA_DEBUG_HEALTH") != "" {
 					log.Printf("saúde: %+v", hs)
 				}
@@ -368,4 +375,27 @@ func serve(fs *flag.FlagSet, args []string, port *int, ipFlag *string, watchStdi
 	<-ctx.Done()
 	ctl.stop()
 	actl.Stop()
+}
+
+var lastDiag struct {
+	frames, bytes int64
+	at            time.Time
+}
+
+// logDiag registra o que está saindo e como cada espectador está recebendo.
+func logDiag(b *Broadcaster, ctl *encoderCtl, hs []ViewerHealth) {
+	frames, bytes := b.video.frames.Load(), b.video.bytes.Load()
+	now := time.Now()
+	if !lastDiag.at.IsZero() {
+		secs := now.Sub(lastDiag.at).Seconds()
+		p := ctl.Params()
+		line := fmt.Sprintf("diagnóstico: enviando %.1f quadros/s, %.0f kbps (alvo %dx%d@%d %d kbps), fila de envio %d ms",
+			float64(frames-lastDiag.frames)/secs, float64(bytes-lastDiag.bytes)*8/secs/1000,
+			p.Width, p.Height, p.FPS, p.BitrateKbps, b.video.BacklogMs())
+		for _, h := range hs {
+			line += fmt.Sprintf(" | %s: perda %.1f%%, ping %.0f ms", h.Who, h.Loss*100, h.RTT*1000)
+		}
+		log.Print(line)
+	}
+	lastDiag.frames, lastDiag.bytes, lastDiag.at = frames, bytes, now
 }

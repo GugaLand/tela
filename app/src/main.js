@@ -249,6 +249,7 @@ ipcMain.handle('broadcast:stop', () => stopBroadcast());
 ipcMain.handle('broadcast:get', () => broadcastInfo);
 ipcMain.handle('window:fullscreen', (_e, on) => { if (win) win.setFullScreen(!!on); return win ? win.isFullScreen() : false; });
 ipcMain.handle('logs:open', () => shell.openPath(app.getPath('logs')));
+ipcMain.on('log', (_e, msg) => log('espectador:', msg));
 
 // ---------- Janela ----------
 function createWindow() {

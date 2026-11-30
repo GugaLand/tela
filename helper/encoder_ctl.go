@@ -76,6 +76,7 @@ func (c *encoderCtl) reconfigure(r Rung) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.params.Width, c.params.Height, c.params.FPS, c.params.BitrateKbps = r.Width, r.Height, r.FPS, r.Kbps
+	c.b.SetVideoBitrate(r.Kbps)
 	if !c.running {
 		return
 	}

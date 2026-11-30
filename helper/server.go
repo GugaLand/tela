@@ -28,7 +28,8 @@ var viewerHTML []byte
 // escrito uma única vez e o Pion empacota/envia para todos os espectadores.
 type Broadcaster struct {
 	api        *webrtc.API
-	videoTrack *webrtc.TrackLocalStaticSample
+	videoTrack *webrtc.TrackLocalStaticRTP
+	video      *pacedVideo
 	audioTrack *webrtc.TrackLocalStaticSample // nil = sem áudio
 
 	mu      sync.Mutex
@@ -124,13 +125,13 @@ func newBroadcaster(zt []ZTAddr, icePort int) (*Broadcaster, error) {
 
 	api := webrtc.NewAPI(webrtc.WithMediaEngine(m), webrtc.WithInterceptorRegistry(ir), webrtc.WithSettingEngine(se))
 
-	track, err := webrtc.NewTrackLocalStaticSample(
+	track, err := webrtc.NewTrackLocalStaticRTP(
 		webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypeH264, ClockRate: 90000, SDPFmtpLine: h264Fmtp},
 		"video", "tela-video")
 	if err != nil {
 		return nil, err
 	}
-	return &Broadcaster{api: api, videoTrack: track, viewers: map[*viewer]struct{}{}}, nil
+	return &Broadcaster{api: api, videoTrack: track, video: newPacedVideo(track), viewers: map[*viewer]struct{}{}}, nil
 }
 
 // EnableAudio cria a trilha Opus. Ela fica num "stream" separado do vídeo de
@@ -157,8 +158,10 @@ func (b *Broadcaster) WriteAudio(packet []byte) {
 }
 
 func (b *Broadcaster) WriteVideo(au []byte, dur time.Duration) {
-	_ = b.videoTrack.WriteSample(media.Sample{Data: au, Duration: dur})
+	b.video.Write(au, dur)
 }
+
+func (b *Broadcaster) SetVideoBitrate(kbps int) { b.video.SetBitrate(kbps) }
 
 // Health devolve a saúde de cada espectador conectado, calculada a partir dos
 // relatórios RTCP (Receiver Report) que o navegador dele manda.
@@ -177,10 +180,12 @@ func (b *Broadcaster) Health() []ViewerHealth {
 		v.healthMu.Lock()
 		if !v.lastRR.IsZero() && time.Since(v.lastRR) < 6*time.Second {
 			v.health.Congested = isCongested(&v.health)
+			v.health.Who = v.addr
 			out = append(out, v.health)
 		} else if !v.lastRR.IsZero() {
 			// Parou de mandar relatórios: a rede dele está muito ruim.
 			h := v.health
+			h.Who = v.addr
 			h.Congested = true
 			out = append(out, h)
 		}

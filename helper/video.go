@@ -47,7 +47,9 @@ type encoderSpec struct {
 
 func rcArgs(p VideoParams) []string {
 	b := strconv.Itoa(p.BitrateKbps) + "k"
-	buf := strconv.Itoa(p.BitrateKbps/2) + "k" // ~0.5 s de buffer: baixa latência
+	// Buffer de ~100 ms: limita o tamanho dos keyframes (com 0,5 s eles chegavam
+	// a 15x um quadro normal e travavam a imagem de quem assiste pela internet).
+	buf := strconv.Itoa(p.BitrateKbps/10) + "k"
 	return []string{"-b:v", b, "-maxrate", b, "-bufsize", buf}
 }
 

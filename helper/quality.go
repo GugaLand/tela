@@ -68,6 +68,7 @@ var debugLag = os.Getenv("TELA_DEBUG_LAG") != ""
 
 // ViewerHealth é o que medimos de cada espectador.
 type ViewerHealth struct {
+	Who       string  // endereço do espectador (para o registro)
 	Loss      float64 // fração perdida no último relatório (0..1)
 	RTT       float64 // segundos
 	BaseRTT   float64 // menor RTT visto (referência)

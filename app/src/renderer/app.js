@@ -556,6 +556,38 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'm' || e.key === 'M') $('#btn-mute').click();
 });
 
+// A cada 10 s, registra no log como cada transmissão está chegando
+// (para diagnosticar problemas de rede com amigos).
+setInterval(async () => {
+  for (const s of sessions) {
+    if (!s.pc || s.pc.connectionState !== 'connected') continue;
+    let st;
+    try { st = await s.pc.getStats(); } catch { continue; }
+    let v = null, rtt = null, pairId = null;
+    st.forEach((r) => {
+      if (r.type === 'inbound-rtp' && r.kind === 'video') v = r;
+      if (r.type === 'transport' && r.selectedCandidatePairId) pairId = r.selectedCandidatePairId;
+    });
+    st.forEach((r) => { if (r.type === 'candidate-pair' && r.id === pairId) rtt = r.currentRoundTripTime; });
+    if (!v) continue;
+    const prev = s.diag || {};
+    const secs = prev.t ? (v.timestamp - prev.t) / 1000 : null;
+    const d = (k) => (v[k] ?? 0) - (prev[k] ?? 0);
+    if (secs) {
+      const jb = d('jitterBufferEmittedCount') ? Math.round(1000 * d('jitterBufferDelay') / d('jitterBufferEmittedCount')) : '?';
+      window.tela.log(`${s.entry.name} (${s.ws && s.ws.url}): ${(d('framesDecoded') / secs).toFixed(1)} quadros/s,`
+        + ` ${v.frameWidth}x${v.frameHeight}, ${(d('bytesReceived') * 8 / secs / 1000).toFixed(0)} kbps,`
+        + ` pacotes perdidos ${d('packetsLost')}, pedidos de reenvio ${d('nackCount')}, pedidos de keyframe ${d('pliCount')},`
+        + ` quadros descartados ${d('framesDropped')}, travadas ${d('freezeCount')} (${d('totalFreezesDuration').toFixed(2)} s),`
+        + ` ping ${rtt != null ? Math.round(rtt * 1000) : '?'} ms, buffer ${jb} ms, decoder ${v.decoderImplementation || '?'}`);
+    }
+    s.diag = { t: v.timestamp, framesDecoded: v.framesDecoded, bytesReceived: v.bytesReceived, packetsLost: v.packetsLost,
+      nackCount: v.nackCount, pliCount: v.pliCount, framesDropped: v.framesDropped, freezeCount: v.freezeCount,
+      totalFreezesDuration: v.totalFreezesDuration, jitterBufferDelay: v.jitterBufferDelay,
+      jitterBufferEmittedCount: v.jitterBufferEmittedCount };
+  }
+}, 10000);
+
 // esconde os controles quando o mouse fica parado
 let idleTimer = null;
 $('#watch').addEventListener('mousemove', () => {
