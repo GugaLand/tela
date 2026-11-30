@@ -105,14 +105,49 @@ async function openPicker() {
 }
 
 async function refreshSources() {
-  picker.data = await window.tela.listSources();
+  const [data, apps] = await Promise.all([window.tela.listSources(), window.tela.listAudioApps()]);
+  picker.data = data;
+  picker.audioApps = apps;
   renderSources();
+  renderAudioApps();
+}
+
+// Lista "Som": apps tocando agora, cada um com a caixinha Excluir.
+function renderAudioApps() {
+  const list = $('#audio-list');
+  list.textContent = '';
+  const excluded = new Set(state.config.audioExclude || []);
+  const apps = picker.audioApps || [];
+  if (!apps.length) {
+    list.append(el('div', 'audio-empty', 'Nenhum app tocando som agora. Os que começarem a tocar entram sozinhos.'));
+    return;
+  }
+  for (const a of apps) {
+    const row = el('div', 'audio-row' + (excluded.has(a.exe) ? ' excluded' : ''));
+    if (a.icon) { const i = el('img'); i.src = a.icon; row.append(i); } else row.append(el('span', 'noicon'));
+    row.append(el('span', 'an', a.name));
+    const label = el('label');
+    const cb = el('input');
+    cb.type = 'checkbox';
+    cb.checked = excluded.has(a.exe);
+    cb.addEventListener('change', async () => {
+      const set = new Set(state.config.audioExclude || []);
+      if (cb.checked) set.add(a.exe); else set.delete(a.exe);
+      state.config = await window.tela.setConfig({ audioExclude: [...set] });
+      row.classList.toggle('excluded', cb.checked);
+    });
+    label.append(cb, document.createTextNode('Excluir'));
+    row.append(label);
+    list.append(row);
+  }
 }
 
 function renderSources() {
   const grid = $('#source-grid');
   const list = picker.tab === 'screens' ? picker.data.screens : picker.data.windows;
   $('#source-hint').hidden = picker.tab !== 'screens';
+  $('#audio-panel').hidden = picker.tab !== 'screens';
+  $('#audio-app-hint').hidden = picker.tab !== 'windows';
   grid.textContent = '';
   if (!list.length) {
     grid.append(el('div', 'source-loading', picker.tab === 'screens' ? 'Nenhuma tela encontrada.' : 'Nenhum aplicativo aberto.'));
@@ -259,6 +294,7 @@ function connect(w, ipIndex) {
     if (msg.type === 'offer') {
       await pc.setRemoteDescription({ type: 'offer', sdp: msg.sdp });
       const answer = await pc.createAnswer();
+      answer.sdp = wantStereo(answer.sdp);
       await pc.setLocalDescription(answer);
       ws.send(JSON.stringify({ type: 'answer', sdp: pc.localDescription.sdp }));
     }
@@ -278,6 +314,39 @@ function connect(w, ipIndex) {
     setTimeout(() => connect(w, ipIndex + 1), 1500);
   };
 }
+
+// O Chrome só decodifica Opus em estéreo se a resposta pedir "stereo=1".
+function wantStereo(sdp) {
+  const m = sdp.match(/a=rtpmap:(\d+) opus\/48000\/2/i);
+  if (!m) return sdp;
+  const pt = m[1];
+  return sdp.replace(new RegExp(`a=fmtp:${pt} ([^\r\n]*)`), (line, params) =>
+    params.includes('stereo=1') ? line : `a=fmtp:${pt} ${params};stereo=1;sprop-stereo=1`);
+}
+
+// Volume e mudo (lembrados entre aberturas).
+const vol = $('#volume');
+function applyVolume() {
+  const v = Number(localStorage.getItem('volume') ?? 100);
+  const muted = localStorage.getItem('muted') === '1';
+  vol.value = v;
+  video.volume = v / 100;
+  video.muted = muted || v === 0;
+  $('#watch').classList.toggle('muted', video.muted);
+  vol.style.background = '';
+}
+vol.addEventListener('input', () => {
+  localStorage.setItem('volume', vol.value);
+  if (Number(vol.value) > 0) localStorage.setItem('muted', '0');
+  applyVolume();
+});
+$('#btn-mute').addEventListener('click', () => {
+  const muted = !video.muted;
+  localStorage.setItem('muted', muted ? '1' : '0');
+  if (!muted && Number(vol.value) === 0) localStorage.setItem('volume', '50');
+  applyVolume();
+});
+applyVolume();
 
 function stopWatching() {
   const w = state.watching;
@@ -356,6 +425,7 @@ document.addEventListener('keydown', (e) => {
     else $$('.modal-back').forEach((m) => { m.hidden = true; });
   }
   if ((e.key === 'f' || e.key === 'F') && state.watching && document.activeElement.tagName !== 'INPUT') toggleFullscreen();
+  if ((e.key === 'm' || e.key === 'M') && state.watching && document.activeElement.tagName !== 'INPUT') $('#btn-mute').click();
 });
 
 // esconde os controles quando o mouse fica parado

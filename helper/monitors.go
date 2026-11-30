@@ -8,10 +8,10 @@ import (
 )
 
 var (
-	user32                         = windows.NewLazySystemDLL("user32.dll")
-	procEnumDisplayMonitors        = user32.NewProc("EnumDisplayMonitors")
-	procGetMonitorInfoW            = user32.NewProc("GetMonitorInfoW")
-	procSetProcessDpiAwarenessCtx  = user32.NewProc("SetProcessDpiAwarenessContext")
+	user32                        = windows.NewLazySystemDLL("user32.dll")
+	procEnumDisplayMonitors       = user32.NewProc("EnumDisplayMonitors")
+	procGetMonitorInfoW           = user32.NewProc("GetMonitorInfoW")
+	procSetProcessDpiAwarenessCtx = user32.NewProc("SetProcessDpiAwarenessContext")
 )
 
 type rect struct{ Left, Top, Right, Bottom int32 }

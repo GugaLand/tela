@@ -29,6 +29,7 @@ var viewerHTML []byte
 type Broadcaster struct {
 	api        *webrtc.API
 	videoTrack *webrtc.TrackLocalStaticSample
+	audioTrack *webrtc.TrackLocalStaticSample // nil = sem áudio
 
 	mu      sync.Mutex
 	viewers map[*viewer]struct{}
@@ -45,10 +46,10 @@ type viewer struct {
 	health   ViewerHealth
 	lastRR   time.Time
 	id       int64
-	pc   *webrtc.PeerConnection
-	ws   *websocket.Conn
-	wsMu sync.Mutex
-	addr string
+	pc       *webrtc.PeerConnection
+	ws       *websocket.Conn
+	wsMu     sync.Mutex
+	addr     string
 }
 
 func (v *viewer) send(msg any) error {
@@ -130,6 +131,26 @@ func newBroadcaster(zt []ZTAddr, icePort int) (*Broadcaster, error) {
 	return &Broadcaster{api: api, videoTrack: track, viewers: map[*viewer]struct{}{}}, nil
 }
 
+// EnableAudio cria a trilha Opus (no mesmo "stream" do vídeo, para o player
+// tocar os dois juntos). Precisa ser chamado antes dos espectadores chegarem.
+func (b *Broadcaster) EnableAudio() error {
+	t, err := webrtc.NewTrackLocalStaticSample(
+		webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypeOpus, ClockRate: 48000, Channels: 2,
+			SDPFmtpLine: "minptime=10;useinbandfec=1;stereo=1;sprop-stereo=1"},
+		"audio", "tela")
+	if err != nil {
+		return err
+	}
+	b.audioTrack = t
+	return nil
+}
+
+func (b *Broadcaster) WriteAudio(packet []byte) {
+	if b.audioTrack != nil {
+		_ = b.audioTrack.WriteSample(media.Sample{Data: packet, Duration: 20 * time.Millisecond})
+	}
+}
+
 func (b *Broadcaster) WriteVideo(au []byte, dur time.Duration) {
 	_ = b.videoTrack.WriteSample(media.Sample{Data: au, Duration: dur})
 }
@@ -194,6 +215,20 @@ func (b *Broadcaster) handleWS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	go b.readRTCP(v, tr.Sender())
+	if b.audioTrack != nil {
+		atr, err := pc.AddTransceiverFromTrack(b.audioTrack, webrtc.RTPTransceiverInit{Direction: webrtc.RTPTransceiverDirectionSendonly})
+		if err != nil {
+			log.Printf("addtrack áudio: %v", err)
+			return
+		}
+		go func() { // o RTCP do áudio precisa ser lido para os interceptors funcionarem
+			for {
+				if _, _, err := atr.Sender().ReadRTCP(); err != nil {
+					return
+				}
+			}
+		}()
+	}
 
 	pc.OnConnectionStateChange(func(s webrtc.PeerConnectionState) {
 		log.Printf("espectador %d (%s): %s", v.id, v.addr, s)

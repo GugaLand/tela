@@ -34,13 +34,15 @@ function send(channel, payload) {
 
 // ---------- Configurações ----------
 const configPath = () => path.join(app.getPath('userData'), 'config.json');
-let config = { name: '', peers: [], encoder: '', hardware: null, res: null, fps: null };
+const DEFAULT_AUDIO_EXCLUDE = ['discord.exe', 'discordptb.exe', 'discordcanary.exe'];
+let config = { name: '', peers: [], encoder: '', hardware: null, res: null, fps: null, audioExclude: null };
 function loadConfig() {
   try {
     const text = fs.readFileSync(configPath(), 'utf8').replace(/^﻿/, ''); // tolera BOM
     config = { ...config, ...JSON.parse(text) };
   } catch {}
   if (!config.name) config.name = os.userInfo().username;
+  if (!Array.isArray(config.audioExclude)) config.audioExclude = DEFAULT_AUDIO_EXCLUDE.slice();
 }
 function saveConfig() {
   fs.mkdirSync(path.dirname(configPath()), { recursive: true });
@@ -150,6 +152,22 @@ async function listSources() {
   return { screens, windows };
 }
 
+// ---------- Apps tocando som (modo Tela inteira) ----------
+const iconCache = new Map();
+async function listAudioApps() {
+  const res = await helperOnce(['audio-apps', '-ignore-pid', String(process.pid)]);
+  let apps = [];
+  try { apps = JSON.parse(res.stdout) || []; } catch {}
+  for (const a of apps) {
+    if (!iconCache.has(a.path)) {
+      try { iconCache.set(a.path, (await app.getFileIcon(a.path, { size: 'small' })).toDataURL()); }
+      catch { iconCache.set(a.path, null); }
+    }
+    a.icon = iconCache.get(a.path);
+  }
+  return apps;
+}
+
 // ---------- Transmissão ----------
 let broadcast = null;
 let broadcastInfo = null;
@@ -157,7 +175,10 @@ let broadcastInfo = null;
 function startBroadcast(opts) {
   stopBroadcast();
   const args = ['serve', '-stdin', '-name', config.name, '-title', opts.title,
-    '-res', String(opts.res ?? 1080), '-fps', String(opts.fps ?? 60)];
+    '-res', String(opts.res ?? 1080), '-fps', String(opts.fps ?? 60),
+    // O próprio Tela (e o som de quem você está assistindo) nunca vai no áudio.
+    '-parent-pid', String(process.pid),
+    '-audio-exclude', (config.audioExclude || []).join(',')];
   if (config.encoder) args.push('-encoder', config.encoder);
   if (opts.kind === 'window') args.push('-hwnd', String(opts.hwnd));
   else args.push('-monitor', String(opts.monitorIndex ?? 0));
@@ -202,6 +223,7 @@ ipcMain.handle('config:set', (_e, patch) => {
   return config;
 });
 ipcMain.handle('sources:list', () => listSources());
+ipcMain.handle('audio:apps', () => listAudioApps());
 ipcMain.handle('firewall:check', async () => (await helperOnce(['firewall-check'])).code === 0);
 ipcMain.handle('firewall:setup', async () => (await helperOnce(['firewall'])).code === 0);
 ipcMain.handle('broadcast:start', (_e, opts) => startBroadcast(opts));

@@ -116,6 +116,14 @@ func main() {
 		}
 		emit("probe", map[string]any{"ok": true, "encoder": spec.Name, "hardware": spec.Hardware})
 		return
+	case "audio-apps":
+		// Apps tocando som agora (para a lista de exclusão do modo Tela inteira).
+		ignorePID := fs.Uint("ignore-pid", 0, "processo a ignorar, com filhos (o app Tela)")
+		fs.Parse(args)
+		apps := listAudioApps([]uint32{uint32(os.Getpid()), uint32(*ignorePID)})
+		b, _ := json.Marshal(apps)
+		os.Stdout.Write(append(b, '\n'))
+		return
 	case "monitors":
 		b, _ := json.Marshal(listMonitors())
 		os.Stdout.Write(append(b, '\n'))
@@ -188,6 +196,10 @@ func serve(fs *flag.FlagSet, args []string, port *int, ipFlag *string, watchStdi
 		name       = fs.String("name", "", "nome de quem transmite")
 		title      = fs.String("title", "", "o que está sendo transmitido (ex.: \"Tela inteira\")")
 		hwnd       = fs.Uint64("hwnd", 0, "capturar esta janela em vez de um monitor")
+		audioMode  = fs.String("audio", "auto", "none, window, screen ou auto (window com -hwnd, senão screen)")
+		audioExcl  = fs.String("audio-exclude", "discord.exe,discordptb.exe,discordcanary.exe", "executáveis excluídos do áudio (Tela inteira)")
+		parentPID  = fs.Uint("parent-pid", 0, "processo do app Tela (excluído do áudio, com filhos)")
+		audioPID   = fs.Uint("audio-pid", 0, "(testes) captura o áudio só deste processo")
 	)
 	fs.Parse(args)
 
@@ -270,6 +282,39 @@ func serve(fs *flag.FlagSet, args []string, port *int, ipFlag *string, watchStdi
 	ctl.onSpeed = q.EncoderSpeed
 	log.Printf("escada de qualidade: %v", ladder)
 
+	// Áudio: só do app da janela (modo aplicativo) ou de todos os apps menos os
+	// excluídos (modo tela inteira). O próprio Tela nunca entra.
+	mode := *audioMode
+	if mode == "auto" {
+		mode = "screen"
+		if *hwnd != 0 {
+			mode = "window"
+		}
+	}
+	acfg := AudioConfig{Mode: mode, Exclude: parseExclude(*audioExcl),
+		IgnoreRoots: []uint32{uint32(os.Getpid()), uint32(*parentPID)}}
+	if *audioPID != 0 {
+		mode, acfg.Mode = "window", "window"
+		acfg.WindowPID = uint32(*audioPID)
+	} else if mode == "window" {
+		acfg.WindowPID = windowPID(uintptr(*hwnd))
+		for _, r := range acfg.IgnoreRoots {
+			if r != 0 && descendsFrom(processTree(), acfg.WindowPID, r) {
+				acfg.Mode = "none" // transmitindo a janela do próprio Tela: sem áudio (evita eco)
+			}
+		}
+	}
+	actl := &audioCtl{cfg: acfg, ffmpeg: ff, viewersNow: b.ViewerCount}
+	if acfg.Mode != "none" {
+		if err := b.EnableAudio(); err != nil {
+			log.Printf("áudio desativado: %v", err)
+			acfg.Mode = "none"
+			actl.cfg.Mode = "none"
+		}
+		actl.onOpus = b.WriteAudio
+	}
+	log.Printf("áudio: modo %s (pid janela %d, excluídos %v)", acfg.Mode, acfg.WindowPID, *audioExcl)
+
 	b.onViewerCount = func(n int) {
 		log.Printf("espectadores: %d", n)
 		emit("viewers", map[string]any{"count": n})
@@ -277,6 +322,7 @@ func serve(fs *flag.FlagSet, args []string, port *int, ipFlag *string, watchStdi
 			q.ViewersLeft()
 		}
 		ctl.setViewers(n)
+		actl.setViewers(n)
 	}
 
 	ctx := mainContext(*watchStdin)
@@ -321,4 +367,5 @@ func serve(fs *flag.FlagSet, args []string, port *int, ipFlag *string, watchStdi
 
 	<-ctx.Done()
 	ctl.stop()
+	actl.Stop()
 }

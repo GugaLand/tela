@@ -269,3 +269,25 @@ body.fullscreen .fs-off { display: block; }
 .info-panel span { color: var(--muted); }
 .info-panel b { color: #fff; font-weight: 600; font-variant-numeric: tabular-nums; }
 .my-live-warn { font-size: 13px; color: #f0c674; }
+
+/* ---------- som (seleção) ---------- */
+.audio-panel { margin: 0 20px 12px; background: var(--bg-2); border-radius: var(--radius); padding: 10px 12px; }
+.audio-head { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; color: var(--text); margin-bottom: 6px; }
+.audio-head .muted { text-transform: none; font-weight: 400; letter-spacing: 0; }
+.audio-list { display: grid; gap: 2px; max-height: 132px; overflow-y: auto; }
+.audio-row { display: flex; align-items: center; gap: 10px; padding: 5px 6px; border-radius: 4px; }
+.audio-row:hover { background: var(--bg-hover); }
+.audio-row img, .audio-row .noicon { width: 20px; height: 20px; flex: none; border-radius: 4px; }
+.audio-row .noicon { background: var(--line); }
+.audio-row .an { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.audio-row.excluded .an { color: var(--muted); text-decoration: line-through; }
+.audio-row label { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); cursor: pointer; }
+.audio-row input { accent-color: var(--red); width: 16px; height: 16px; cursor: pointer; }
+.audio-empty { color: var(--muted); font-size: 13px; padding: 4px 6px; }
+
+/* ---------- volume (espectador) ---------- */
+.volume { display: flex; align-items: center; gap: 4px; }
+.volume input[type=range] { width: 100px; accent-color: #fff; cursor: pointer; }
+.vol-off { display: none; }
+#watch.muted .vol-on { display: none; }
+#watch.muted .vol-off { display: block; }

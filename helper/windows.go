@@ -1,6 +1,9 @@
 package main
 
 import (
+	"path/filepath"
+	"strings"
+	"syscall"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -12,6 +15,8 @@ var (
 	procIsWindow              = user32.NewProc("IsWindow")
 	procIsIconic              = user32.NewProc("IsIconic")
 	procGetWindowThreadPID    = user32.NewProc("GetWindowThreadProcessId")
+	procGetClassNameW         = user32.NewProc("GetClassNameW")
+	procEnumChildWindows      = user32.NewProc("EnumChildWindows")
 )
 
 const dwmwaExtendedFrameBounds = 9
@@ -38,8 +43,28 @@ func windowSize(hwnd uintptr) (int, int, bool) {
 }
 
 // windowPID devolve o processo dono da janela (usado no áudio por aplicativo).
+// Apps da Loja ficam dentro do ApplicationFrameHost: nesse caso procura a
+// janela filha "Windows.UI.Core.CoreWindow", que pertence ao app de verdade.
 func windowPID(hwnd uintptr) uint32 {
 	var pid uint32
 	procGetWindowThreadPID.Call(hwnd, uintptr(unsafe.Pointer(&pid)))
-	return pid
+	if !strings.EqualFold(filepath.Base(processPath(pid)), "ApplicationFrameHost.exe") {
+		return pid
+	}
+	real := pid
+	cb := syscall.NewCallback(func(child, _ uintptr) uintptr {
+		buf := make([]uint16, 64)
+		n, _, _ := procGetClassNameW.Call(child, uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)))
+		if windows.UTF16ToString(buf[:n]) == "Windows.UI.Core.CoreWindow" {
+			var p uint32
+			procGetWindowThreadPID.Call(child, uintptr(unsafe.Pointer(&p)))
+			if p != 0 && p != pid {
+				real = p
+				return 0
+			}
+		}
+		return 1
+	})
+	procEnumChildWindows.Call(hwnd, cb, 0)
+	return real
 }

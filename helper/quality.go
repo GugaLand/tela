@@ -14,7 +14,9 @@ type Rung struct {
 	Width, Height, FPS, Kbps int
 }
 
-func (r Rung) String() string { return fmt.Sprintf("%dx%d@%d %dkbps", r.Width, r.Height, r.FPS, r.Kbps) }
+func (r Rung) String() string {
+	return fmt.Sprintf("%dx%d@%d %dkbps", r.Width, r.Height, r.FPS, r.Kbps)
+}
 
 // buildLadder monta a escada a partir do que a pessoa escolheu: primeiro baixa
 // o bitrate, depois o FPS, depois a resolução. O degrau 0 é o escolhido.
@@ -237,4 +239,3 @@ func (f fakeCond) active(k string, since time.Time) bool {
 	t := time.Since(since).Seconds()
 	return t >= w[0] && t < w[1]
 }
-

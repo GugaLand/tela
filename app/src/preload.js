@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld('tela', {
   getEncoder: () => ipcRenderer.invoke('encoder:get'),
   setConfig: (patch) => ipcRenderer.invoke('config:set', patch),
   listSources: () => ipcRenderer.invoke('sources:list'),
+  listAudioApps: () => ipcRenderer.invoke('audio:apps'),
   firewallCheck: () => ipcRenderer.invoke('firewall:check'),
   firewallSetup: () => ipcRenderer.invoke('firewall:setup'),
   startBroadcast: (opts) => ipcRenderer.invoke('broadcast:start', opts),

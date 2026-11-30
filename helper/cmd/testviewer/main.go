@@ -28,6 +28,8 @@ type result struct {
 	keyframes  int64
 	lost       int64
 	maxGap     time.Duration
+	audioPkts  int64
+	audioBytes int64
 	sizes      map[string]int
 	err        error
 }
@@ -57,6 +59,9 @@ func main() {
 		fmt.Printf("espectador %d: 1º quadro em %v | %d quadros (%.1f fps) | %.2f Mbps | %d keyframes | %d pacotes perdidos | maior intervalo entre quadros %v\n",
 			r.id, r.firstFrame.Round(time.Millisecond), r.frames, float64(r.frames)/secs,
 			float64(r.bytes)*8/secs/1e6, r.keyframes, r.lost, r.maxGap.Round(time.Millisecond))
+		if r.audioPkts > 0 {
+			fmt.Printf("   áudio: %d pacotes (%.0f/s), %.0f kbps\n", r.audioPkts, float64(r.audioPkts)/secs, float64(r.audioBytes)*8/secs/1000)
+		}
 	}
 }
 
@@ -103,6 +108,11 @@ func run(url string, dur time.Duration, res *result) error {
 				}
 			}
 			lastSeq, haveSeq = pkt.SequenceNumber, true
+			if t.Kind() == webrtc.RTPCodecTypeAudio {
+				atomic.AddInt64(&res.audioPkts, 1)
+				atomic.AddInt64(&res.audioBytes, int64(len(pkt.Payload)))
+				continue
+			}
 			atomic.AddInt64(&res.bytes, int64(len(pkt.Payload)))
 			if t.Kind() == webrtc.RTPCodecTypeVideo {
 				if isKeyframe(pkt.Payload) {
