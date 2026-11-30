@@ -1,7 +1,7 @@
 // testviewer: espectador sintético para testes. Conecta via WebSocket, recebe
 // o vídeo pelo WebRTC e mede quadros, bitrate e keyframes.
 //
-//	go run ./cmd/testviewer -url ws://10.147.18.62:47800/ws -n 3 -t 10
+//	go run ./cmd/testviewer -url ws://<IP-ZeroTier>:47800/ws -n 3 -t 10
 package main
 
 import (
@@ -35,12 +35,15 @@ type result struct {
 }
 
 func main() {
-	url := flag.String("url", "ws://10.147.18.62:47800/ws", "endereço de sinalização")
+	url := flag.String("url", "", "endereço de sinalização, ex.: ws://<IP-ZeroTier>:47800/ws")
 	n := flag.Int("n", 1, "número de espectadores simultâneos")
 	dur := flag.Duration("t", 10*time.Second, "duração")
 	freeze := flag.Duration("freeze", 0, "espectador 1 para de ler o vídeo depois desse tempo (simula PC/rede travada)")
 	flag.Parse()
 	freezeAfter = *freeze
+	if *url == "" {
+		log.Fatal("informe -url ws://<IP-ZeroTier>:47800/ws")
+	}
 
 	var wg sync.WaitGroup
 	results := make([]*result, *n)
