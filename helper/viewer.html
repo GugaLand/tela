@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tela — espectador de teste</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; color: #dbdee1; font: 14px system-ui, sans-serif; }
+  video { width: 100%; height: 100%; object-fit: contain; background: #000; }
+  #stats { position: fixed; top: 8px; left: 8px; background: rgba(0,0,0,.7); padding: 8px 10px; border-radius: 6px; white-space: pre; font: 12px ui-monospace, monospace; }
+  #status { position: fixed; bottom: 8px; left: 8px; background: rgba(0,0,0,.7); padding: 6px 10px; border-radius: 6px; }
+</style>
+</head>
+<body>
+<video id="v" autoplay playsinline muted></video>
+<div id="stats"></div>
+<div id="status">Conectando…</div>
+<script>
+const video = document.getElementById('v');
+const statusEl = document.getElementById('status');
+const statsEl = document.getElementById('stats');
+let pc, ws;
+
+function connect() {
+  ws = new WebSocket(`ws://${location.host}/ws`);
+  pc = new RTCPeerConnection({ iceServers: [] });
+  pc.ontrack = (e) => { video.srcObject = e.streams[0] || new MediaStream([e.track]); };
+  pc.onconnectionstatechange = () => { statusEl.textContent = 'Conexão: ' + pc.connectionState; };
+  ws.onmessage = async (ev) => {
+    const msg = JSON.parse(ev.data);
+    if (msg.type === 'offer') {
+      await pc.setRemoteDescription({ type: 'offer', sdp: msg.sdp });
+      const answer = await pc.createAnswer();
+      await pc.setLocalDescription(answer);
+      ws.send(JSON.stringify({ type: 'answer', sdp: pc.localDescription.sdp }));
+    }
+  };
+  ws.onclose = () => { statusEl.textContent = 'Desconectado — tentando de novo…'; pc.close(); setTimeout(connect, 2000); };
+}
+connect();
+
+let lastFrames = 0, lastT = 0;
+setInterval(async () => {
+  if (!pc) return;
+  const stats = await pc.getStats();
+  let s = '';
+  stats.forEach((r) => {
+    if (r.type === 'inbound-rtp' && r.kind === 'video') {
+      const fps = lastT ? ((r.framesDecoded - lastFrames) / ((r.timestamp - lastT) / 1000)).toFixed(0) : '-';
+      lastFrames = r.framesDecoded; lastT = r.timestamp;
+      s += `${r.frameWidth || '?'}x${r.frameHeight || '?'} @ ${fps} fps\n`;
+      s += `decoder: ${r.decoderImplementation || '?'} (hw: ${r.powerEfficientDecoder})\n`;
+      s += `perdidos: ${r.packetsLost}  nack: ${r.nackCount}  pli: ${r.pliCount}\n`;
+      s += `jitterBuffer: ${r.jitterBufferEmittedCount ? (1000 * r.jitterBufferDelay / r.jitterBufferEmittedCount).toFixed(0) : '?'} ms\n`;
+    }
+    if (r.type === 'candidate-pair' && r.nominated && r.state === 'succeeded') {
+      s += `ping: ${r.currentRoundTripTime != null ? (r.currentRoundTripTime * 1000).toFixed(0) : '?'} ms\n`;
+    }
+    if (r.type === 'codec' && r.mimeType === 'video/H264') s += `codec: ${r.sdpFmtpLine}\n`;
+  });
+  statsEl.textContent = s;
+}, 1000);
+</script>
+</body>
+</html>

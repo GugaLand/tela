@@ -1,0 +1,308 @@
+package main
+
+import (
+	"context"
+	_ "embed"
+	"encoding/json"
+	"fmt"
+	"log"
+	"net"
+	"net/http"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/gorilla/websocket"
+	"github.com/pion/ice/v4"
+	"github.com/pion/interceptor"
+	"github.com/pion/rtcp"
+	"github.com/pion/webrtc/v4"
+	"github.com/pion/webrtc/v4/pkg/media"
+)
+
+//go:embed viewer.html
+var viewerHTML []byte
+
+// Broadcaster mantém UM track de vídeo compartilhado: cada quadro codificado é
+// escrito uma única vez e o Pion empacota/envia para todos os espectadores.
+type Broadcaster struct {
+	api        *webrtc.API
+	videoTrack *webrtc.TrackLocalStaticSample
+
+	mu      sync.Mutex
+	viewers map[*viewer]struct{}
+
+	// Chamado quando o número de espectadores muda (liga/desliga o encoder).
+	onViewerCount func(n int)
+
+	pliCount atomic.Int64
+	info     func() any
+}
+
+type viewer struct {
+	id   int64
+	pc   *webrtc.PeerConnection
+	ws   *websocket.Conn
+	wsMu sync.Mutex
+	addr string
+}
+
+func (v *viewer) send(msg any) error {
+	v.wsMu.Lock()
+	defer v.wsMu.Unlock()
+	v.ws.SetWriteDeadline(time.Now().Add(5 * time.Second))
+	return v.ws.WriteJSON(msg)
+}
+
+const h264Fmtp = "level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=64001f"
+
+func newBroadcaster(zt []ZTAddr, icePort int) (*Broadcaster, error) {
+	m := &webrtc.MediaEngine{}
+	fb := []webrtc.RTCPFeedback{{Type: "nack"}, {Type: "nack", Parameter: "pli"}, {Type: "ccm", Parameter: "fir"}, {Type: "goog-remb"}, {Type: "transport-cc"}}
+	// O encoder gera perfil High sem B-frames. Oferecemos High, depois Main e
+	// Baseline: qualquer decoder H.264 do Chromium decodifica esse fluxo.
+	codecs := []webrtc.RTPCodecParameters{}
+	for i, pl := range []string{"64001f", "4d001f", "42e01f"} {
+		codecs = append(codecs, webrtc.RTPCodecParameters{
+			RTPCodecCapability: webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypeH264, ClockRate: 90000,
+				SDPFmtpLine: "level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=" + pl, RTCPFeedback: fb},
+			PayloadType: webrtc.PayloadType(102 + 2*i),
+		})
+	}
+	for _, c := range codecs {
+		if err := m.RegisterCodec(c, webrtc.RTPCodecTypeVideo); err != nil {
+			return nil, err
+		}
+	}
+	if err := m.RegisterCodec(webrtc.RTPCodecParameters{
+		RTPCodecCapability: webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypeOpus, ClockRate: 48000, Channels: 2, SDPFmtpLine: "minptime=10;useinbandfec=1;stereo=1;sprop-stereo=1"},
+		PayloadType:        111,
+	}, webrtc.RTPCodecTypeAudio); err != nil {
+		return nil, err
+	}
+
+	ir := &interceptor.Registry{}
+	if err := webrtc.RegisterDefaultInterceptors(m, ir); err != nil {
+		return nil, err
+	}
+
+	// Só ZeroTier: filtra interfaces/IPs e usa UMA porta UDP para todo mundo
+	// (facilita o firewall). Sem STUN/TURN, sem mDNS.
+	ztNames := map[string]bool{}
+	for _, z := range zt {
+		ztNames[z.IfName] = true
+	}
+	ipOK := func(ip net.IP) bool {
+		for _, z := range zt {
+			if z.IP.Equal(ip) {
+				return true
+			}
+		}
+		return false
+	}
+	se := webrtc.SettingEngine{}
+	se.SetInterfaceFilter(func(name string) bool { return ztNames[name] })
+	se.SetIPFilter(ipOK)
+	se.SetNetworkTypes([]webrtc.NetworkType{webrtc.NetworkTypeUDP4})
+	se.SetICEMulticastDNSMode(ice.MulticastDNSModeDisabled)
+	var muxes []ice.UDPMux
+	for _, z := range zt {
+		conn, err := net.ListenUDP("udp4", &net.UDPAddr{IP: z.IP, Port: icePort})
+		if err != nil {
+			return nil, fmt.Errorf("porta UDP %d em %s: %w", icePort, z.IP, err)
+		}
+		muxes = append(muxes, ice.NewUDPMuxDefault(ice.UDPMuxParams{UDPConn: conn}))
+	}
+	se.SetICEUDPMux(ice.NewMultiUDPMuxDefault(muxes...))
+
+	api := webrtc.NewAPI(webrtc.WithMediaEngine(m), webrtc.WithInterceptorRegistry(ir), webrtc.WithSettingEngine(se))
+
+	track, err := webrtc.NewTrackLocalStaticSample(
+		webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypeH264, ClockRate: 90000, SDPFmtpLine: h264Fmtp},
+		"video", "tela")
+	if err != nil {
+		return nil, err
+	}
+	return &Broadcaster{api: api, videoTrack: track, viewers: map[*viewer]struct{}{}}, nil
+}
+
+func (b *Broadcaster) WriteVideo(au []byte, dur time.Duration) {
+	_ = b.videoTrack.WriteSample(media.Sample{Data: au, Duration: dur})
+}
+
+func (b *Broadcaster) ViewerCount() int {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return len(b.viewers)
+}
+
+var viewerSeq atomic.Int64
+
+var upgrader = websocket.Upgrader{CheckOrigin: func(r *http.Request) bool { return true }}
+
+func (b *Broadcaster) handleWS(w http.ResponseWriter, r *http.Request) {
+	ws, err := upgrader.Upgrade(w, r, nil)
+	if err != nil {
+		return
+	}
+	defer ws.Close()
+
+	pc, err := b.api.NewPeerConnection(webrtc.Configuration{})
+	if err != nil {
+		log.Printf("peerconnection: %v", err)
+		return
+	}
+	v := &viewer{id: viewerSeq.Add(1), pc: pc, ws: ws, addr: r.RemoteAddr}
+	defer b.removeViewer(v)
+
+	tr, err := pc.AddTransceiverFromTrack(b.videoTrack, webrtc.RTPTransceiverInit{Direction: webrtc.RTPTransceiverDirectionSendonly})
+	if err != nil {
+		log.Printf("addtrack: %v", err)
+		return
+	}
+	go b.readRTCP(tr.Sender())
+
+	pc.OnConnectionStateChange(func(s webrtc.PeerConnectionState) {
+		log.Printf("espectador %d (%s): %s", v.id, v.addr, s)
+		if s == webrtc.PeerConnectionStateFailed || s == webrtc.PeerConnectionStateClosed {
+			ws.Close()
+		}
+	})
+
+	offer, err := pc.CreateOffer(nil)
+	if err != nil {
+		return
+	}
+	gather := webrtc.GatheringCompletePromise(pc)
+	if err := pc.SetLocalDescription(offer); err != nil {
+		return
+	}
+	select {
+	case <-gather:
+	case <-time.After(3 * time.Second):
+	}
+	b.addViewer(v)
+	if err := v.send(map[string]any{"type": "offer", "sdp": pc.LocalDescription().SDP, "info": b.infoSnapshot()}); err != nil {
+		return
+	}
+
+	for {
+		var msg struct {
+			Type      string                   `json:"type"`
+			SDP       string                   `json:"sdp"`
+			Candidate *webrtc.ICECandidateInit `json:"candidate"`
+		}
+		// Sem prazo de leitura: quem detecta queda é o próprio WebRTC
+		// (estado "failed" fecha o WebSocket).
+		if err := ws.ReadJSON(&msg); err != nil {
+			return
+		}
+		switch msg.Type {
+		case "answer":
+			if err := pc.SetRemoteDescription(webrtc.SessionDescription{Type: webrtc.SDPTypeAnswer, SDP: msg.SDP}); err != nil {
+				log.Printf("answer inválida: %v", err)
+				return
+			}
+			for _, c := range tr.Sender().GetParameters().Codecs {
+				log.Printf("espectador %d: codec %s %s", v.id, c.MimeType, c.SDPFmtpLine)
+			}
+			for _, line := range strings.Split(msg.SDP, "\n") {
+				if strings.Contains(line, "profile-level-id") {
+					log.Printf("espectador %d aceita: %s", v.id, strings.TrimSpace(line))
+				}
+			}
+		case "candidate":
+			if msg.Candidate != nil {
+				_ = pc.AddICECandidate(*msg.Candidate)
+			}
+		case "ping":
+			_ = v.send(map[string]any{"type": "pong", "info": b.infoSnapshot()})
+		}
+	}
+}
+
+func (b *Broadcaster) infoSnapshot() any {
+	if b.info == nil {
+		return nil
+	}
+	return b.info()
+}
+
+func (b *Broadcaster) readRTCP(s *webrtc.RTPSender) {
+	for {
+		pkts, _, err := s.ReadRTCP()
+		if err != nil {
+			return
+		}
+		for _, p := range pkts {
+			switch p.(type) {
+			case *rtcp.PictureLossIndication, *rtcp.FullIntraRequest:
+				// O encoder roda num processo ffmpeg separado, então não dá para
+				// forçar um keyframe na hora: ele vem no próximo intervalo (≤2 s).
+				// Perdas pontuais são recuperadas por NACK, só para quem perdeu.
+				b.pliCount.Add(1)
+			}
+		}
+	}
+}
+
+func (b *Broadcaster) addViewer(v *viewer) {
+	b.mu.Lock()
+	b.viewers[v] = struct{}{}
+	n := len(b.viewers)
+	b.mu.Unlock()
+	if b.onViewerCount != nil {
+		b.onViewerCount(n)
+	}
+}
+
+func (b *Broadcaster) removeViewer(v *viewer) {
+	v.pc.Close()
+	b.mu.Lock()
+	_, ok := b.viewers[v]
+	delete(b.viewers, v)
+	n := len(b.viewers)
+	b.mu.Unlock()
+	if ok && b.onViewerCount != nil {
+		b.onViewerCount(n)
+	}
+}
+
+// serveHTTP escuta só nos IPs do ZeroTier.
+func (b *Broadcaster) serveHTTP(ctx context.Context, zt []ZTAddr, port int, extra map[string]http.HandlerFunc) error {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/ws", b.handleWS)
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Write(viewerHTML)
+	})
+	mux.HandleFunc("/info", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		json.NewEncoder(w).Encode(b.infoSnapshot())
+	})
+	for p, h := range extra {
+		mux.HandleFunc(p, h)
+	}
+	errc := make(chan error, len(zt))
+	var servers []*http.Server
+	for _, z := range zt {
+		addr := net.JoinHostPort(z.IP.String(), fmt.Sprint(port))
+		ln, err := net.Listen("tcp4", addr)
+		if err != nil {
+			return fmt.Errorf("escutar %s: %w", addr, err)
+		}
+		srv := &http.Server{Handler: mux}
+		servers = append(servers, srv)
+		go func() { errc <- srv.Serve(ln) }()
+		log.Printf("sinalização em http://%s/", addr)
+	}
+	go func() {
+		<-ctx.Done()
+		for _, s := range servers {
+			s.Close()
+		}
+	}()
+	return nil
+}

@@ -1,0 +1,265 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"io"
+	"log"
+	"os/exec"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+
+	"golang.org/x/sys/windows"
+)
+
+// CaptureSource diz o que capturar: um monitor (HMonitor) ou uma janela (HWND).
+type CaptureSource struct {
+	HMonitor uintptr
+	HWND     uintptr
+	// Tamanho nativo da fonte (pixels físicos), usado para calcular a escala.
+	NativeW, NativeH int
+}
+
+// VideoParams é o que o ffmpeg precisa para uma sessão de captura+encode.
+type VideoParams struct {
+	Src         CaptureSource
+	Width       int // resolução de saída (já calculada, par)
+	Height      int
+	FPS         int
+	BitrateKbps int
+}
+
+// encoderSpec descreve um caminho captura→encoder. "filter" é anexado ao
+// gfxcapture (que entrega texturas D3D11 BGRA na GPU).
+type encoderSpec struct {
+	Name     string
+	Hardware bool
+	filter   string
+	args     func(p VideoParams) []string
+}
+
+func rcArgs(p VideoParams) []string {
+	b := strconv.Itoa(p.BitrateKbps) + "k"
+	buf := strconv.Itoa(p.BitrateKbps/2) + "k" // ~0.5 s de buffer: baixa latência
+	return []string{"-b:v", b, "-maxrate", b, "-bufsize", buf}
+}
+
+func amfArgs(p VideoParams) []string {
+	return append([]string{"-c:v", "h264_amf", "-usage", "ultralowlatency", "-quality", "speed",
+		"-profile:v", "high", "-rc", "cbr", "-bf", "0", "-async_depth", "1", "-forced_idr", "1"}, rcArgs(p)...)
+}
+
+func nvencArgs(p VideoParams) []string {
+	return append([]string{"-c:v", "h264_nvenc", "-preset", "p1", "-tune", "ull", "-profile:v", "high",
+		"-rc", "cbr", "-bf", "0", "-zerolatency", "1", "-delay", "0", "-forced-idr", "1"}, rcArgs(p)...)
+}
+
+func qsvArgs(p VideoParams) []string {
+	return append([]string{"-c:v", "h264_qsv", "-preset", "veryfast", "-profile:v", "high",
+		"-bf", "0", "-async_depth", "1", "-forced_idr", "1", "-low_delay_brc", "1", "-look_ahead", "0"}, rcArgs(p)...)
+}
+
+func x264Args(p VideoParams) []string {
+	return append([]string{"-c:v", "libx264", "-preset", "ultrafast", "-tune", "zerolatency",
+		"-profile:v", "high", "-bf", "0", "-x264-params", "nal-hrd=none"}, rcArgs(p)...)
+}
+
+const cpuCopy = ",hwdownload,format=bgra,format=nv12"
+
+// Ordem de preferência: zero-copy na GPU primeiro, depois com cópia, depois x264.
+var encoderSpecs = []encoderSpec{
+	{Name: "nvenc", Hardware: true, filter: "", args: nvencArgs},
+	{Name: "amf", Hardware: true, filter: ",vpp_amf=format=nv12", args: amfArgs},
+	{Name: "qsv", Hardware: true, filter: ",hwmap=derive_device=qsv,format=qsv,vpp_qsv=format=nv12", args: qsvArgs},
+	{Name: "nvenc-copy", Hardware: true, filter: cpuCopy, args: nvencArgs},
+	{Name: "amf-copy", Hardware: true, filter: cpuCopy, args: amfArgs},
+	{Name: "qsv-copy", Hardware: true, filter: cpuCopy, args: qsvArgs},
+	{Name: "x264", Hardware: false, filter: ",hwdownload,format=bgra,format=yuv420p", args: x264Args},
+}
+
+func findSpec(name string) *encoderSpec {
+	for i := range encoderSpecs {
+		if encoderSpecs[i].Name == name {
+			return &encoderSpecs[i]
+		}
+	}
+	return nil
+}
+
+func sourceFilter(p VideoParams) string {
+	var sb strings.Builder
+	sb.WriteString("gfxcapture=")
+	if p.Src.HWND != 0 {
+		fmt.Fprintf(&sb, "hwnd=%d", p.Src.HWND)
+	} else {
+		fmt.Fprintf(&sb, "hmonitor=%d", p.Src.HMonitor)
+	}
+	fmt.Fprintf(&sb, ":max_framerate=%d:capture_cursor=1", p.FPS)
+	if p.Width != p.Src.NativeW || p.Height != p.Src.NativeH {
+		// Redimensiona na GPU, dentro da própria captura.
+		fmt.Fprintf(&sb, ":width=%d:height=%d:resize_mode=scale_aspect", p.Width, p.Height)
+	} else {
+		sb.WriteString(":resize_mode=scale_aspect")
+	}
+	return sb.String()
+}
+
+func ffmpegArgs(spec *encoderSpec, p VideoParams, probe bool) []string {
+	args := []string{"-hide_banner", "-nostdin", "-loglevel", "error",
+		"-filter_complex", sourceFilter(p) + spec.filter,
+		"-an", "-fps_mode", "passthrough"}
+	args = append(args, spec.args(p)...)
+	if probe {
+		return append(args, "-frames:v", "3", "-f", "null", "-")
+	}
+	gop := strconv.Itoa(p.FPS * 4)
+	args = append(args,
+		"-g", gop,
+		// Keyframe a cada 2 s, com SPS/PPS repetidos: quem entra no meio começa a ver rápido.
+		"-force_key_frames", "expr:gte(t,n_forced*2)",
+		"-bsf:v", "dump_extra=freq=keyframe,h264_metadata=aud=insert",
+		"-flush_packets", "1", "-f", "h264", "pipe:1")
+	return args
+}
+
+func hiddenLowPrio() *syscall.SysProcAttr {
+	return &syscall.SysProcAttr{
+		HideWindow:    true,
+		CreationFlags: windows.CREATE_NO_WINDOW | windows.BELOW_NORMAL_PRIORITY_CLASS,
+	}
+}
+
+// probeEncoder testa cada caminho com a fonte real e devolve o primeiro que funciona.
+func probeEncoder(ffmpeg string, p VideoParams, only string) (*encoderSpec, error) {
+	pp := p
+	pp.BitrateKbps = 2000
+	for i := range encoderSpecs {
+		spec := &encoderSpecs[i]
+		if only != "" && only != "auto" && spec.Name != only {
+			continue
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+		cmd := exec.CommandContext(ctx, ffmpeg, ffmpegArgs(spec, pp, true)...)
+		cmd.SysProcAttr = hiddenLowPrio()
+		var stderr bytes.Buffer
+		cmd.Stderr = &stderr
+		start := time.Now()
+		err := cmd.Run()
+		cancel()
+		if err == nil {
+			log.Printf("encoder %s OK (%v)", spec.Name, time.Since(start).Round(time.Millisecond))
+			return spec, nil
+		}
+		msg := strings.TrimSpace(stderr.String())
+		if len(msg) > 160 {
+			msg = msg[:160]
+		}
+		log.Printf("encoder %s indisponível: %v %s", spec.Name, err, msg)
+	}
+	return nil, fmt.Errorf("nenhum encoder funcionou")
+}
+
+// runEncoder roda o ffmpeg até ctx ser cancelado, entregando cada quadro (access unit) em onAU.
+func runEncoder(ctx context.Context, ffmpeg string, spec *encoderSpec, p VideoParams, onAU func([]byte)) error {
+	cmd := exec.CommandContext(ctx, ffmpeg, ffmpegArgs(spec, p, false)...)
+	cmd.SysProcAttr = hiddenLowPrio()
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return err
+	}
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	splitErr := splitAccessUnits(stdout, onAU)
+	werr := cmd.Wait()
+	if ctx.Err() != nil {
+		return nil
+	}
+	if werr != nil {
+		return fmt.Errorf("ffmpeg saiu: %v: %s", werr, strings.TrimSpace(stderr.String()))
+	}
+	return splitErr
+}
+
+// splitAccessUnits lê H.264 Annex B e corta em quadros usando o AUD (NAL 9)
+// que o bitstream filter h264_metadata insere antes de cada quadro.
+func splitAccessUnits(r io.Reader, onAU func([]byte)) error {
+	buf := make([]byte, 0, 2<<20)
+	tmp := make([]byte, 256<<10)
+	scan := 0
+	hasVCL := false
+	for {
+		n, err := r.Read(tmp)
+		buf = append(buf, tmp[:n]...)
+		for {
+			i := bytes.Index(buf[scan:], []byte{0, 0, 1})
+			if i < 0 || scan+i+3 >= len(buf) {
+				if len(buf) > 3 {
+					scan = len(buf) - 3
+				}
+				break
+			}
+			i += scan
+			nalType := buf[i+3] & 0x1f
+			sc := i
+			if i > 0 && buf[i-1] == 0 {
+				sc = i - 1
+			}
+			if nalType == 9 && hasVCL {
+				au := make([]byte, sc)
+				copy(au, buf[:sc])
+				onAU(au)
+				rest := copy(buf, buf[sc:])
+				buf = buf[:rest]
+				i -= sc
+				hasVCL = false
+			}
+			if nalType == 1 || nalType == 5 {
+				hasVCL = true
+			}
+			scan = i + 3
+		}
+		if err != nil {
+			if hasVCL && len(buf) > 0 {
+				onAU(append([]byte(nil), buf...))
+			}
+			if err == io.EOF {
+				return nil
+			}
+			return err
+		}
+	}
+}
+
+// outputSize calcula a resolução de saída a partir da altura escolhida
+// (0 = fonte), mantendo a proporção e sem aumentar a imagem.
+func outputSize(nativeW, nativeH, targetH int) (int, int) {
+	if targetH <= 0 || targetH >= nativeH {
+		return nativeW &^ 1, nativeH &^ 1
+	}
+	w := int(float64(nativeW)*float64(targetH)/float64(nativeH) + 0.5)
+	return w &^ 1, targetH &^ 1
+}
+
+// autoBitrate escolhe o bitrate (kbps) pela resolução e FPS, com teto.
+func autoBitrate(w, h, fps int) int {
+	// ~0.08 bit por pixel a 30 fps; o custo cresce menos que linearmente com o FPS.
+	pixels := float64(w * h)
+	fpsFactor := float64(fps) / 30.0
+	if fpsFactor > 1 {
+		fpsFactor = 1 + (fpsFactor-1)*0.6
+	}
+	kbps := int(pixels * 30 * 0.08 * fpsFactor / 1000)
+	if kbps < 800 {
+		kbps = 800
+	}
+	if kbps > 12000 {
+		kbps = 12000
+	}
+	return kbps
+}
