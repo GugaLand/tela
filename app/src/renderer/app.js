@@ -269,7 +269,11 @@ function watch(entry) {
   w.blackTimer = setInterval(() => checkBlack(w), 2000);
 }
 
-function setStatus(text) { $('#watch-status').textContent = text || ''; }
+function setStatus(text, ended) {
+  $('#watch-status-text').textContent = text || '';
+  $('#watch-status').classList.toggle('active', !!text);
+  $('#watch-status').classList.toggle('ended', !!ended);
+}
 
 function connect(w, ipIndex) {
   if (w.closed) return;
@@ -307,7 +311,7 @@ function connect(w, ipIndex) {
     const stillLive = state.live.some((a) => a.id === w.entry.id);
     w.retries++;
     if (!stillLive && w.retries > 2) {
-      setStatus('A transmissão terminou.');
+      setStatus('A transmissão terminou.', true);
       video.srcObject = null;
       setTimeout(() => { if (state.watching === w) stopWatching(); }, 2500);
       return;
@@ -464,4 +468,6 @@ $('#btn-save-settings').addEventListener('click', async () => {
   renderLive();
   state.broadcast = await window.tela.getBroadcast();
   renderBroadcast();
+  $('#boot').classList.add('gone');
+  setTimeout(() => $('#boot').remove(), 300);
 })();

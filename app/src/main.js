@@ -14,6 +14,24 @@ app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 // ZeroTier diretamente, então ele não faz falta.
 app.commandLine.appendSwitch('disable-features', 'WebRtcHideLocalIpsWithMdns');
 
+// Uma cópia só do app: abrir de novo traz a janela que já está aberta para a
+// frente (duas cópias disputariam a pasta de dados e demorariam ~6 s para abrir).
+// Em desenvolvimento, a "janela de espectador de teste" (TELA_SHOW_SELF) usa uma
+// pasta de dados separada e pode rodar junto.
+const devSecondInstance = !app.isPackaged && !!process.env.TELA_SHOW_SELF;
+if (devSecondInstance) {
+  app.setPath('userData', path.join(app.getPath('appData'), 'Tela-espectador-teste'));
+} else if (!app.requestSingleInstanceLock()) {
+  app.quit();
+}
+app.on('second-instance', () => {
+  if (win && !win.isDestroyed()) {
+    if (win.isMinimized()) win.restore();
+    win.show();
+    win.focus();
+  }
+});
+
 const helperDir = app.isPackaged
   ? path.join(process.resourcesPath, 'bin')
   : path.join(__dirname, '..', '..', 'helper', 'bin');
@@ -251,6 +269,10 @@ function createWindow() {
     },
   });
   win.setMenu(null);
+  const t0 = Date.now();
+  win.webContents.once('dom-ready', () => log(`abertura: dom-ready em ${Date.now() - t0} ms`));
+  win.webContents.once('did-finish-load', () => log(`abertura: did-finish-load em ${Date.now() - t0} ms`));
+  win.once('ready-to-show', () => log(`abertura: ready-to-show em ${Date.now() - t0} ms`));
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   win.on('enter-full-screen', () => send('fullscreen', true));
   win.on('leave-full-screen', () => send('fullscreen', false));

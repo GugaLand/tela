@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<div id="boot" class="boot"><div class="spinner"></div></div>
 <div id="titlebar"><span class="logo"><svg viewBox="0 0 24 24"><path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-6v2h3v1.5H7V19h3v-2H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/></svg></span>Tela</div>
 
 <!-- ===== Tela inicial ===== -->
@@ -56,7 +57,7 @@
 <div id="watch" hidden>
   <video id="video" autoplay playsinline muted></video>
   <audio id="audio" autoplay></audio>
-  <div id="watch-status" class="watch-status"></div>
+  <div id="watch-status" class="watch-status"><div class="spinner"></div><span id="watch-status-text"></span></div>
   <div id="watch-hint" class="watch-hint" hidden></div>
   <div class="watch-top chrome">
     <button id="btn-back" class="icon-btn" title="Voltar"><svg viewBox="0 0 24 24"><path d="M20 11H7.8l5.6-5.6L12 4l-8 8 8 8 1.4-1.4L7.8 13H20z"/></svg></button>
