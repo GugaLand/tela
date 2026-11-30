@@ -41,7 +41,7 @@ func buildLadder(nativeW, nativeH, targetH, targetFPS int) []Rung {
 		out = append(out, r)
 	}
 	h := targetH
-	if h <= 0 || h > nativeH {
+	if h <= 0 || (h > nativeH && !allowUpscale) {
 		h = nativeH
 	}
 	add(h, targetFPS, 1.0)
@@ -52,7 +52,7 @@ func buildLadder(nativeW, nativeH, targetH, targetFPS int) []Rung {
 		fps = 30
 		add(h, fps, 0.6)
 	}
-	for _, hh := range []int{720, 480, 360} {
+	for _, hh := range []int{1440, 1080, 720, 480, 360} {
 		if hh < h {
 			add(hh, fps, 0.8)
 			add(hh, fps, 0.5)

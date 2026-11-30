@@ -189,7 +189,7 @@ func randomID() string {
 func serve(fs *flag.FlagSet, args []string, port *int, ipFlag *string, watchStdin *bool) {
 	var (
 		monitorIdx = fs.Int("monitor", 0, "índice do monitor")
-		res        = fs.Int("res", 1080, "altura de saída: 720, 1080, 1440 ou 0 (fonte)")
+		res        = fs.Int("res", 1080, "altura de saída: 720, 1080, 1440, 2160 (4K) ou 0 (fonte)")
 		fps        = fs.Int("fps", 60, "quadros por segundo: 15, 30 ou 60")
 		encoder    = fs.String("encoder", "auto", "auto, nvenc, amf, qsv, *-copy ou x264")
 		ffmpegPath = fs.String("ffmpeg", "", "caminho do ffmpeg.exe (padrão: ao lado do helper)")

@@ -8,6 +8,7 @@ import (
 	"io"
 	"log"
 	"math"
+	"os"
 	"os/exec"
 	"strconv"
 	"strings"
@@ -305,6 +306,11 @@ func splitAccessUnits(r io.Reader, onAU func([]byte)) error {
 // outputSize calcula a resolução de saída a partir da altura escolhida
 // (0 = fonte), mantendo a proporção e sem aumentar a imagem.
 func outputSize(nativeW, nativeH, targetH int) (int, int) {
+	if allowUpscale && targetH > nativeH {
+		// (só para testes) amplia, para testar 4K num monitor menor
+		w := int(float64(nativeW)*float64(targetH)/float64(nativeH) + 0.5)
+		return w &^ 1, targetH &^ 1
+	}
 	if targetH <= 0 || targetH >= nativeH {
 		return nativeW &^ 1, nativeH &^ 1
 	}
@@ -312,7 +318,11 @@ func outputSize(nativeW, nativeH, targetH int) (int, int) {
 	return w &^ 1, targetH &^ 1
 }
 
-// autoBitrate escolhe o bitrate (kbps) pela resolução e FPS, com teto.
+// TELA_ALLOW_UPSCALE (só testes): permite ampliar a imagem acima da fonte.
+var allowUpscale = os.Getenv("TELA_ALLOW_UPSCALE") != ""
+
+// autoBitrate escolhe o bitrate (kbps) pela resolução e FPS, com teto
+// (12 Mbps até 1440p; 20 Mbps acima disso, para 4K).
 func autoBitrate(w, h, fps int) int {
 	// ~0.08 bit por pixel a 30 fps; o custo cresce menos que linearmente com o FPS.
 	pixels := float64(w * h)
@@ -324,8 +334,12 @@ func autoBitrate(w, h, fps int) int {
 	if kbps < 800 {
 		kbps = 800
 	}
-	if kbps > 12000 {
-		kbps = 12000
+	maxKbps := 12000
+	if pixels > 2560*1440 {
+		maxKbps = 20000
+	}
+	if kbps > maxKbps {
+		kbps = maxKbps
 	}
 	return kbps
 }
