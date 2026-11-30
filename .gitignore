@@ -1,0 +1,9 @@
+node_modules/
+dist/
+out/
+helper/bin/
+resources/bin/
+*.exe
+*.log
+.vscode/
+*.h264
