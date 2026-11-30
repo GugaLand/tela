@@ -9,7 +9,7 @@ $electron = Join-Path $PSScriptRoot 'node_modules\electron\dist\electron.exe'
 $t1 = Start-Process -FilePath $helper -PassThru -WindowStyle Hidden -ArgumentList @(
   'serve', '-name', '"Teste 1"', '-title', '"Tela inteira (sem som)"', '-port', '47820', '-res', '1080', '-fps', '60', '-audio', 'none')
 $t2 = Start-Process -FilePath $helper -PassThru -WindowStyle Hidden -ArgumentList @(
-  'serve', '-name', '"Teste 2"', '-title', '"Tela inteira (com som)"', '-port', '47830', '-res', '720', '-fps', '30',
+  'serve', '-name', '"Teste 2"', '-title', '"Tela inteira (com som)"', '-port', '47830', '-res', '1080', '-fps', '60',
   '-audio', 'screen', '-audio-exclude', 'discord.exe,discordptb.exe,discordcanary.exe,electron.exe')
 try {
   $env:TELA_SHOW_SELF = '1'
