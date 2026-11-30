@@ -36,7 +36,10 @@ function send(channel, payload) {
 const configPath = () => path.join(app.getPath('userData'), 'config.json');
 let config = { name: '', peers: [], encoder: '', hardware: null, res: null, fps: null };
 function loadConfig() {
-  try { config = { ...config, ...JSON.parse(fs.readFileSync(configPath(), 'utf8')) }; } catch {}
+  try {
+    const text = fs.readFileSync(configPath(), 'utf8').replace(/^﻿/, ''); // tolera BOM
+    config = { ...config, ...JSON.parse(text) };
+  } catch {}
   if (!config.name) config.name = os.userInfo().username;
 }
 function saveConfig() {
