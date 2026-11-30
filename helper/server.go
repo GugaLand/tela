@@ -41,7 +41,10 @@ type Broadcaster struct {
 }
 
 type viewer struct {
-	id   int64
+	healthMu sync.Mutex
+	health   ViewerHealth
+	lastRR   time.Time
+	id       int64
 	pc   *webrtc.PeerConnection
 	ws   *websocket.Conn
 	wsMu sync.Mutex
@@ -131,6 +134,35 @@ func (b *Broadcaster) WriteVideo(au []byte, dur time.Duration) {
 	_ = b.videoTrack.WriteSample(media.Sample{Data: au, Duration: dur})
 }
 
+// Health devolve a saúde de cada espectador conectado, calculada a partir dos
+// relatórios RTCP (Receiver Report) que o navegador dele manda.
+func (b *Broadcaster) Health() []ViewerHealth {
+	b.mu.Lock()
+	vs := make([]*viewer, 0, len(b.viewers))
+	for v := range b.viewers {
+		vs = append(vs, v)
+	}
+	b.mu.Unlock()
+	out := []ViewerHealth{}
+	for _, v := range vs {
+		if v.pc.ConnectionState() != webrtc.PeerConnectionStateConnected {
+			continue
+		}
+		v.healthMu.Lock()
+		if !v.lastRR.IsZero() && time.Since(v.lastRR) < 6*time.Second {
+			v.health.Congested = isCongested(&v.health)
+			out = append(out, v.health)
+		} else if !v.lastRR.IsZero() {
+			// Parou de mandar relatórios: a rede dele está muito ruim.
+			h := v.health
+			h.Congested = true
+			out = append(out, h)
+		}
+		v.healthMu.Unlock()
+	}
+	return out
+}
+
 func (b *Broadcaster) ViewerCount() int {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -161,7 +193,7 @@ func (b *Broadcaster) handleWS(w http.ResponseWriter, r *http.Request) {
 		log.Printf("addtrack: %v", err)
 		return
 	}
-	go b.readRTCP(tr.Sender())
+	go b.readRTCP(v, tr.Sender())
 
 	pc.OnConnectionStateChange(func(s webrtc.PeerConnectionState) {
 		log.Printf("espectador %d (%s): %s", v.id, v.addr, s)
@@ -229,22 +261,58 @@ func (b *Broadcaster) infoSnapshot() any {
 	return b.info()
 }
 
-func (b *Broadcaster) readRTCP(s *webrtc.RTPSender) {
+func (b *Broadcaster) readRTCP(v *viewer, s *webrtc.RTPSender) {
 	for {
 		pkts, _, err := s.ReadRTCP()
 		if err != nil {
 			return
 		}
 		for _, p := range pkts {
-			switch p.(type) {
+			switch p := p.(type) {
 			case *rtcp.PictureLossIndication, *rtcp.FullIntraRequest:
 				// O encoder roda num processo ffmpeg separado, então não dá para
 				// forçar um keyframe na hora: ele vem no próximo intervalo (≤2 s).
 				// Perdas pontuais são recuperadas por NACK, só para quem perdeu.
 				b.pliCount.Add(1)
+			case *rtcp.ReceiverReport:
+				for _, r := range p.Reports {
+					v.updateHealth(r)
+				}
+			case *rtcp.SenderReport:
+				for _, r := range p.Reports {
+					v.updateHealth(r)
+				}
 			}
 		}
 	}
+}
+
+// updateHealth guarda perda e ping a partir de um bloco de Receiver Report.
+// Ping = agora − LSR − DLSR (em unidades de 1/65536 s, formato NTP compacto).
+func (v *viewer) updateHealth(r rtcp.ReceptionReport) {
+	v.healthMu.Lock()
+	defer v.healthMu.Unlock()
+	v.lastRR = time.Now()
+	v.health.Loss = float64(r.FractionLost) / 256
+	v.health.HaveLSR = r.LastSenderReport != 0
+	if r.LastSenderReport != 0 {
+		now := ntpCompact(time.Now())
+		rtt := float64(now-r.LastSenderReport-r.Delay) / 65536
+		if rtt >= 0 && rtt < 10 {
+			v.health.RTT = rtt
+			if v.health.BaseRTT == 0 || rtt < v.health.BaseRTT {
+				v.health.BaseRTT = rtt
+			}
+		}
+	}
+}
+
+func ntpCompact(t time.Time) uint32 {
+	// segundos desde 1900 (16 bits baixos) + fração (16 bits altos)
+	const ntpEpochOffset = 2208988800
+	secs := uint64(t.Unix()) + ntpEpochOffset
+	frac := uint64(t.Nanosecond()) * (1 << 32) / 1e9
+	return uint32((secs&0xffff)<<16 | (frac>>16)&0xffff)
 }
 
 func (b *Broadcaster) addViewer(v *viewer) {

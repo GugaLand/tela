@@ -34,7 +34,7 @@ function send(channel, payload) {
 
 // ---------- Configurações ----------
 const configPath = () => path.join(app.getPath('userData'), 'config.json');
-let config = { name: '', peers: [] };
+let config = { name: '', peers: [], encoder: '', hardware: null, res: null, fps: null };
 function loadConfig() {
   try { config = { ...config, ...JSON.parse(fs.readFileSync(configPath(), 'utf8')) }; } catch {}
   if (!config.name) config.name = os.userInfo().username;
@@ -62,6 +62,23 @@ function helperOnce(args) {
     execFile(helperExe, args, { windowsHide: true, timeout: 120000 }, (err, stdout) => {
       resolve({ code: err ? (err.code ?? 1) : 0, stdout: String(stdout || '') });
     });
+  });
+}
+
+// ---------- Encoder deste PC ----------
+// Descobre (uma vez por abertura) se há encoder de hardware. Isso define o
+// padrão de qualidade: 1080p60 com hardware, 720p30 sem.
+let probeDone = null;
+function probeEncoder() {
+  probeDone = new Promise((resolve) => {
+    runHelper(['probe'], (ev) => {
+      if (ev.event === 'probe' && ev.ok) {
+        config.encoder = ev.encoder;
+        config.hardware = ev.hardware;
+        saveConfig();
+        log('encoder detectado:', ev.encoder, 'hardware:', ev.hardware);
+      }
+    }, () => { send('encoder', { hardware: config.hardware }); resolve(); });
   });
 }
 
@@ -138,6 +155,7 @@ function startBroadcast(opts) {
   stopBroadcast();
   const args = ['serve', '-stdin', '-name', config.name, '-title', opts.title,
     '-res', String(opts.res ?? 1080), '-fps', String(opts.fps ?? 60)];
+  if (config.encoder) args.push('-encoder', config.encoder);
   if (opts.kind === 'window') args.push('-hwnd', String(opts.hwnd));
   else args.push('-monitor', String(opts.monitorIndex ?? 0));
   broadcastInfo = { title: opts.title, viewers: 0, starting: true };
@@ -146,6 +164,7 @@ function startBroadcast(opts) {
     if (child !== broadcast) return;
     if (ev.event === 'ready') broadcastInfo = { ...broadcastInfo, starting: false, live: true, hardware: ev.hardware };
     else if (ev.event === 'viewers') broadcastInfo = { ...broadcastInfo, viewers: ev.count };
+    else if (ev.event === 'quality') broadcastInfo = { ...broadcastInfo, reduced: ev.reduced, reason: ev.reason };
     else if (ev.event === 'error') broadcastInfo = { ...broadcastInfo, error: ev.code };
     else return;
     send('broadcast', broadcastInfo);
@@ -171,6 +190,7 @@ function stopBroadcast() {
 
 // ---------- IPC ----------
 ipcMain.handle('config:get', () => config);
+ipcMain.handle('encoder:get', async () => { if (probeDone) await probeDone; return { hardware: config.hardware }; });
 ipcMain.handle('config:set', (_e, patch) => {
   const peersChanged = patch.peers && JSON.stringify(patch.peers) !== JSON.stringify(config.peers);
   config = { ...config, ...patch };
@@ -240,6 +260,7 @@ app.whenReady().then(() => {
   loadConfig();
   createWindow();
   startDiscover();
+  probeEncoder();
 });
 
 app.on('window-all-closed', () => {

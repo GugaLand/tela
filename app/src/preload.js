@@ -9,6 +9,7 @@ const on = (channel) => (cb) => {
 
 contextBridge.exposeInMainWorld('tela', {
   getConfig: () => ipcRenderer.invoke('config:get'),
+  getEncoder: () => ipcRenderer.invoke('encoder:get'),
   setConfig: (patch) => ipcRenderer.invoke('config:set', patch),
   listSources: () => ipcRenderer.invoke('sources:list'),
   firewallCheck: () => ipcRenderer.invoke('firewall:check'),

@@ -27,6 +27,8 @@ type result struct {
 	bytes      int64
 	keyframes  int64
 	lost       int64
+	maxGap     time.Duration
+	sizes      map[string]int
 	err        error
 }
 
@@ -52,9 +54,9 @@ func main() {
 			continue
 		}
 		secs := dur.Seconds() - r.firstFrame.Seconds()
-		fmt.Printf("espectador %d: 1º quadro em %v | %d quadros (%.1f fps) | %.2f Mbps | %d keyframes | %d pacotes perdidos\n",
+		fmt.Printf("espectador %d: 1º quadro em %v | %d quadros (%.1f fps) | %.2f Mbps | %d keyframes | %d pacotes perdidos | maior intervalo entre quadros %v\n",
 			r.id, r.firstFrame.Round(time.Millisecond), r.frames, float64(r.frames)/secs,
-			float64(r.bytes)*8/secs/1e6, r.keyframes, r.lost)
+			float64(r.bytes)*8/secs/1e6, r.keyframes, r.lost, r.maxGap.Round(time.Millisecond))
 	}
 }
 
@@ -74,6 +76,7 @@ func run(url string, dur time.Duration, res *result) error {
 	var gotFirst atomic.Bool
 	pc.OnTrack(func(t *webrtc.TrackRemote, _ *webrtc.RTPReceiver) {
 		log.Printf("[%d] track %s %s", res.id, t.Kind(), t.Codec().SDPFmtpLine)
+		var lastFrame time.Time
 		var lastSeq uint16
 		var haveSeq bool
 		var pkt rtp.Packet
@@ -90,8 +93,14 @@ func run(url string, dur time.Duration, res *result) error {
 			if pkt.Unmarshal(buf[:n]) != nil {
 				continue
 			}
-			if haveSeq && pkt.SequenceNumber != lastSeq+1 {
-				atomic.AddInt64(&res.lost, int64(pkt.SequenceNumber-lastSeq-1))
+			if haveSeq {
+				d := int16(pkt.SequenceNumber - lastSeq)
+				if d <= 0 {
+					continue // retransmissão/fora de ordem: não conta de novo
+				}
+				if d > 1 {
+					atomic.AddInt64(&res.lost, int64(d-1))
+				}
 			}
 			lastSeq, haveSeq = pkt.SequenceNumber, true
 			atomic.AddInt64(&res.bytes, int64(len(pkt.Payload)))
@@ -103,6 +112,12 @@ func run(url string, dur time.Duration, res *result) error {
 					if gotFirst.CompareAndSwap(false, true) {
 						res.firstFrame = time.Since(start)
 					}
+					if !lastFrame.IsZero() {
+						if g := time.Since(lastFrame); g > res.maxGap {
+							res.maxGap = g
+						}
+					}
+					lastFrame = time.Now()
 					atomic.AddInt64(&res.frames, 1)
 				}
 			}

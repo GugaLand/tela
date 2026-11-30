@@ -239,3 +239,33 @@ body.fullscreen .fs-off { display: block; }
   background: rgba(30,31,34,.92); padding: 10px 14px; border-radius: var(--radius);
   font-size: 14px; max-width: 80%; text-align: center;
 }
+
+/* ---------- qualidade (seleção) ---------- */
+.quality-pick { display: flex; gap: 20px; flex-wrap: wrap; }
+.qp-group { display: flex; flex-direction: column; gap: 6px; }
+.qp-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); }
+.seg { display: inline-flex; background: var(--bg-3); border-radius: 6px; padding: 3px; gap: 2px; }
+.seg button {
+  background: none; border: 0; border-radius: 4px; padding: 5px 11px;
+  font-size: 13px; font-weight: 600; color: var(--muted);
+}
+.seg button:hover { color: var(--text); background: var(--bg-hover); }
+.seg button.on { background: var(--brand); color: #fff; }
+
+/* ---------- informações (espectador) ---------- */
+.text-btn {
+  background: none; border: 0; border-radius: 6px; padding: 6px 10px;
+  display: inline-flex; align-items: center; gap: 6px;
+  color: #ccc; font-size: 13px; font-weight: 600;
+}
+.text-btn svg { width: 16px; height: 16px; }
+.text-btn:hover, .text-btn.on { background: rgba(255,255,255,.12); color: #fff; }
+.info-panel {
+  position: absolute; left: 14px; bottom: 64px;
+  background: rgba(20,21,24,.9); border-radius: var(--radius); padding: 10px 14px;
+  font-size: 13px; min-width: 210px; display: grid; gap: 4px;
+}
+.info-panel div { display: flex; justify-content: space-between; gap: 18px; }
+.info-panel span { color: var(--muted); }
+.info-panel b { color: #fff; font-weight: 600; font-variant-numeric: tabular-nums; }
+.my-live-warn { font-size: 13px; color: #f0c674; }

@@ -1,0 +1,180 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+	"sync"
+	"time"
+)
+
+// encoderCtl liga o ffmpeg quando aparece o primeiro espectador e desliga
+// alguns segundos depois que o último sai: sem ninguém assistindo, custo zero.
+//
+// Para mudar a qualidade sem a imagem piscar, um ffmpeg novo é iniciado com os
+// parâmetros novos e só passa a ser usado quando entrega o primeiro quadro
+// (um keyframe); aí o antigo é encerrado.
+type encoderCtl struct {
+	ffmpeg  string
+	spec    *encoderSpec
+	b       *Broadcaster
+	onSpeed func(float64)
+
+	mu        sync.Mutex
+	params    VideoParams
+	running   bool
+	gen       int // geração mais nova (cada ffmpeg iniciado ganha uma)
+	active    int // geração cujos quadros estão indo para os espectadores
+	cancels   map[int]context.CancelFunc
+	stopTimer *time.Timer
+	lastWrite time.Time
+}
+
+func newEncoderCtl(ffmpeg string, spec *encoderSpec, p VideoParams, b *Broadcaster) *encoderCtl {
+	return &encoderCtl{ffmpeg: ffmpeg, spec: spec, params: p, b: b, cancels: map[int]context.CancelFunc{}}
+}
+
+func (c *encoderCtl) Params() VideoParams {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.params
+}
+
+func (c *encoderCtl) Running() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.running
+}
+
+func (c *encoderCtl) setViewers(n int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if n > 0 {
+		if c.stopTimer != nil {
+			c.stopTimer.Stop()
+			c.stopTimer = nil
+		}
+		if !c.running {
+			c.running = true
+			c.launchLocked()
+			log.Printf("encoder ligado")
+		}
+		return
+	}
+	if c.running && c.stopTimer == nil {
+		c.stopTimer = time.AfterFunc(5*time.Second, func() {
+			if c.b.ViewerCount() == 0 {
+				c.stop()
+			}
+		})
+	}
+}
+
+// reconfigure aplica um novo degrau de qualidade.
+func (c *encoderCtl) reconfigure(r Rung) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.params.Width, c.params.Height, c.params.FPS, c.params.BitrateKbps = r.Width, r.Height, r.FPS, r.Kbps
+	if !c.running {
+		return
+	}
+	// Uma troca anterior que ainda não entregou quadro é descartada.
+	for g, cancel := range c.cancels {
+		if g != c.active {
+			cancel()
+			delete(c.cancels, g)
+		}
+	}
+	c.launchLocked()
+}
+
+func (c *encoderCtl) launchLocked() {
+	c.gen++
+	g := c.gen
+	if len(c.cancels) == 0 {
+		c.active = g // primeira geração: escreve direto
+		c.lastWrite = time.Time{}
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	c.cancels[g] = cancel
+	go c.loop(ctx, g, c.params)
+}
+
+func (c *encoderCtl) loop(ctx context.Context, g int, p VideoParams) {
+	for ctx.Err() == nil {
+		t0 := time.Now()
+		first := true
+		err := runEncoder(ctx, c.ffmpeg, c.spec, p, func(au []byte) {
+			if first {
+				first = false
+				log.Printf("ffmpeg #%d (%dx%d@%d %dkbps): primeiro quadro em %v",
+					g, p.Width, p.Height, p.FPS, p.BitrateKbps, time.Since(t0).Round(time.Millisecond))
+			}
+			c.onAU(g, au, p.FPS)
+		}, func(speed float64) {
+			c.mu.Lock()
+			isActive := g == c.active
+			c.mu.Unlock()
+			if isActive && c.onSpeed != nil {
+				c.onSpeed(speed)
+			}
+		})
+		if ctx.Err() != nil {
+			return
+		}
+		if h := p.Src.HWND; h != 0 && !isWindow(h) {
+			log.Printf("a janela foi fechada; encerrando")
+			emit("error", map[string]any{"code": "window_gone"})
+			os.Exit(3)
+		}
+		log.Printf("encoder parou (%v); reiniciando", err)
+		emit("encoder_restart", map[string]any{"detail": fmt.Sprint(err)})
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(time.Second):
+		}
+	}
+}
+
+func (c *encoderCtl) onAU(g int, au []byte, fps int) {
+	c.mu.Lock()
+	if g != c.active {
+		if g != c.gen {
+			c.mu.Unlock()
+			return
+		}
+		// A geração nova entregou o primeiro quadro (keyframe): troca agora.
+		if cancel, ok := c.cancels[c.active]; ok {
+			cancel()
+			delete(c.cancels, c.active)
+		}
+		c.active = g
+	}
+	now := time.Now()
+	dur := now.Sub(c.lastWrite)
+	if c.lastWrite.IsZero() || dur > time.Second {
+		dur = time.Second / time.Duration(fps)
+	}
+	c.lastWrite = now
+	c.mu.Unlock()
+	c.b.WriteVideo(au, dur)
+}
+
+func (c *encoderCtl) stop() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.stopTimer != nil {
+		c.stopTimer.Stop()
+		c.stopTimer = nil
+	}
+	for g, cancel := range c.cancels {
+		cancel()
+		delete(c.cancels, g)
+	}
+	if c.running {
+		c.running = false
+		log.Printf("encoder desligado")
+	}
+}

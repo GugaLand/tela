@@ -40,6 +40,7 @@
       <div class="my-live-text">
         <div class="my-live-title" id="my-live-title"></div>
         <div class="my-live-sub" id="my-live-sub"></div>
+        <div class="my-live-warn" id="my-live-warn" hidden></div>
       </div>
       <button id="btn-stop" class="btn danger">Parar transmissão</button>
     </div>
@@ -62,7 +63,16 @@
     <div class="watch-who"><div id="watch-name"></div><div id="watch-title" class="muted"></div></div>
     <span class="live-badge">AO VIVO</span>
   </div>
+  <div id="info-panel" class="info-panel" hidden>
+    <div><span>Quadros por segundo</span><b id="info-fps">–</b></div>
+    <div><span>Resolução</span><b id="info-res">–</b></div>
+    <div><span>Ping</span><b id="info-ping">–</b></div>
+  </div>
   <div class="watch-bottom chrome">
+    <button id="btn-info" class="text-btn" title="Mostrar informações da transmissão">
+      <svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 15h-2v-6h2zm0-8h-2V7h2z"/></svg>
+      Informações
+    </button>
     <div class="spacer"></div>
     <button id="btn-fullscreen" class="icon-btn" title="Tela cheia">
       <svg class="fs-on" viewBox="0 0 24 24"><path d="M4 4h6v2H6v4H4zm10 0h6v6h-2V6h-4zM4 14h2v4h4v2H4zm14 0h2v6h-6v-2h4z"/></svg>
@@ -85,6 +95,25 @@
     <div id="source-grid" class="source-grid"></div>
     <div id="source-hint" class="source-hint" hidden>Jogo aparecendo preto? No jogo, troque para o modo <b>janela sem bordas</b>.</div>
     <div class="modal-foot">
+      <div class="quality-pick">
+        <div class="qp-group">
+          <span class="qp-label">Resolução</span>
+          <div class="seg" id="seg-res">
+            <button data-v="720">720p</button>
+            <button data-v="1080">1080p</button>
+            <button data-v="1440">1440p</button>
+            <button data-v="0">Fonte</button>
+          </div>
+        </div>
+        <div class="qp-group">
+          <span class="qp-label">Quadros por segundo</span>
+          <div class="seg" id="seg-fps">
+            <button data-v="15">15</button>
+            <button data-v="30">30</button>
+            <button data-v="60">60</button>
+          </div>
+        </div>
+      </div>
       <div class="spacer"></div>
       <button class="btn ghost" data-close="picker">Cancelar</button>
       <button id="btn-golive" class="btn primary" disabled>Ao vivo</button>

@@ -8,7 +8,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"flag"
-	"fmt"
 	"io"
 	"log"
 	"os"
@@ -88,6 +87,34 @@ func main() {
 			os.Exit(1)
 		}
 		emit("firewall", map[string]any{"ok": true})
+		return
+	case "probe":
+		// Descobre qual encoder este PC usa (o app chama ao abrir).
+		ffmpegPath := fs.String("ffmpeg", "", "caminho do ffmpeg.exe")
+		fs.Parse(args)
+		ff := *ffmpegPath
+		if ff == "" {
+			ff = filepath.Join(exeDir(), "ffmpeg.exe")
+		}
+		mons := listMonitors()
+		if len(mons) == 0 {
+			emit("probe", map[string]any{"ok": false})
+			os.Exit(1)
+		}
+		m := mons[0]
+		for _, mm := range mons {
+			if mm.Primary {
+				m = mm
+			}
+		}
+		w, h := outputSize(m.Width, m.Height, 720)
+		p := VideoParams{Src: CaptureSource{HMonitor: m.Handle, NativeW: m.Width, NativeH: m.Height}, Width: w, Height: h, FPS: 30}
+		spec, err := probeEncoder(ff, p, "")
+		if err != nil {
+			emit("probe", map[string]any{"ok": false})
+			os.Exit(1)
+		}
+		emit("probe", map[string]any{"ok": true, "encoder": spec.Name, "hardware": spec.Hardware})
 		return
 	case "monitors":
 		b, _ := json.Marshal(listMonitors())
@@ -223,16 +250,32 @@ func serve(fs *flag.FlagSet, args []string, port *int, ipFlag *string, watchStdi
 		*title = "Tela inteira"
 	}
 	id := randomID()
+	ladder := buildLadder(src.NativeW, src.NativeH, *res, *fps)
+	ctl := newEncoderCtl(ff, spec, params, b)
 	announce := func() Announcement {
+		p := ctl.Params()
 		return Announcement{ID: id, Name: *name, Title: *title, Port: *port,
-			Width: params.Width, Height: params.Height, FPS: params.FPS, Viewers: b.ViewerCount()}
+			Width: p.Width, Height: p.Height, FPS: p.FPS, Viewers: b.ViewerCount()}
 	}
 	b.info = func() any { return announce() }
 
-	ctl := &encoderCtl{ffmpeg: ff, spec: spec, params: params, b: b}
+	emitQuality := func(r Rung, level int, reason string) {
+		emit("quality", map[string]any{"width": r.Width, "height": r.Height, "fps": r.FPS,
+			"reduced": level > 0, "reason": reason})
+	}
+	q := newQualityCtl(ladder, func(r Rung, level int, reason string) {
+		ctl.reconfigure(r)
+		emitQuality(r, level, reason)
+	})
+	ctl.onSpeed = q.EncoderSpeed
+	log.Printf("escada de qualidade: %v", ladder)
+
 	b.onViewerCount = func(n int) {
 		log.Printf("espectadores: %d", n)
 		emit("viewers", map[string]any{"count": n})
+		if n == 0 {
+			q.ViewersLeft()
+		}
 		ctl.setViewers(n)
 	}
 
@@ -255,96 +298,27 @@ func serve(fs *flag.FlagSet, args []string, port *int, ipFlag *string, watchStdi
 	emit("ready", map[string]any{"ips": ips, "port": *port, "encoder": spec.Name, "hardware": spec.Hardware,
 		"width": w, "height": h, "fps": *fps})
 
-	<-ctx.Done()
-	ctl.stop()
-}
-
-// encoderCtl liga o ffmpeg quando aparece o primeiro espectador e desliga
-// alguns segundos depois que o último sai: sem ninguém assistindo, custo zero.
-type encoderCtl struct {
-	ffmpeg string
-	spec   *encoderSpec
-	params VideoParams
-	b      *Broadcaster
-
-	mu        sync.Mutex
-	cancel    context.CancelFunc
-	stopTimer *time.Timer
-}
-
-func (c *encoderCtl) setViewers(n int) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if n > 0 {
-		if c.stopTimer != nil {
-			c.stopTimer.Stop()
-			c.stopTimer = nil
-		}
-		if c.cancel == nil {
-			c.startLocked()
-		}
-		return
-	}
-	if c.cancel != nil && c.stopTimer == nil {
-		c.stopTimer = time.AfterFunc(5*time.Second, func() {
-			if c.b.ViewerCount() == 0 {
-				c.stop()
-			}
-		})
-	}
-}
-
-func (c *encoderCtl) startLocked() {
-	ctx, cancel := context.WithCancel(context.Background())
-	c.cancel = cancel
+	// A cada 2 s: mede a saúde de cada espectador e ajusta a qualidade.
 	go func() {
-		for ctx.Err() == nil {
-			var last time.Time
-			frames := 0
-			t0 := time.Now()
-			err := runEncoder(ctx, c.ffmpeg, c.spec, c.params, func(au []byte) {
-				now := time.Now()
-				dur := time.Second / time.Duration(c.params.FPS)
-				if !last.IsZero() {
-					dur = now.Sub(last)
-				}
-				last = now
-				frames++
-				if frames == 1 {
-					log.Printf("primeiro quadro em %v", now.Sub(t0).Round(time.Millisecond))
-				}
-				c.b.WriteVideo(au, dur)
-			})
-			if ctx.Err() != nil {
-				return
-			}
-			if h := c.params.Src.HWND; h != 0 && !isWindow(h) {
-				log.Printf("a janela foi fechada; encerrando")
-				emit("error", map[string]any{"code": "window_gone"})
-				os.Exit(3)
-			}
-			log.Printf("encoder parou (%v); reiniciando", err)
-			emit("encoder_restart", map[string]any{"detail": fmt.Sprint(err)})
+		t := time.NewTicker(2 * time.Second)
+		defer t.Stop()
+		for {
 			select {
 			case <-ctx.Done():
 				return
-			case <-time.After(time.Second):
+			case <-t.C:
+				if !ctl.Running() {
+					continue
+				}
+				hs := b.Health()
+				q.Tick(hs)
+				if os.Getenv("TELA_DEBUG_HEALTH") != "" {
+					log.Printf("saúde: %+v", hs)
+				}
 			}
 		}
 	}()
-	log.Printf("encoder ligado")
-}
 
-func (c *encoderCtl) stop() {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.stopTimer != nil {
-		c.stopTimer.Stop()
-		c.stopTimer = nil
-	}
-	if c.cancel != nil {
-		c.cancel()
-		c.cancel = nil
-		log.Printf("encoder desligado")
-	}
+	<-ctx.Done()
+	ctl.stop()
 }

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -136,11 +138,18 @@ func hiddenLowPrio() *syscall.SysProcAttr {
 func probeEncoder(ffmpeg string, p VideoParams, only string) (*encoderSpec, error) {
 	pp := p
 	pp.BitrateKbps = 2000
+	// Um encoder já conhecido (guardado pelo app) é testado primeiro; se falhar,
+	// testa todos de novo (driver atualizado, GPU trocada etc.).
+	order := []*encoderSpec{}
+	if s := findSpec(only); s != nil {
+		order = append(order, s)
+	}
 	for i := range encoderSpecs {
-		spec := &encoderSpecs[i]
-		if only != "" && only != "auto" && spec.Name != only {
-			continue
+		if encoderSpecs[i].Name != only {
+			order = append(order, &encoderSpecs[i])
 		}
+	}
+	for _, spec := range order {
 		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 		cmd := exec.CommandContext(ctx, ffmpeg, ffmpegArgs(spec, pp, true)...)
 		cmd.SysProcAttr = hiddenLowPrio()
@@ -163,25 +172,59 @@ func probeEncoder(ffmpeg string, p VideoParams, only string) (*encoderSpec, erro
 }
 
 // runEncoder roda o ffmpeg até ctx ser cancelado, entregando cada quadro (access unit) em onAU.
-func runEncoder(ctx context.Context, ffmpeg string, spec *encoderSpec, p VideoParams, onAU func([]byte)) error {
-	cmd := exec.CommandContext(ctx, ffmpeg, ffmpegArgs(spec, p, false)...)
+// onSpeed recebe a velocidade do encoder a cada segundo (1.0 = tempo real;
+// abaixo disso o PC não está dando conta).
+func runEncoder(ctx context.Context, ffmpeg string, spec *encoderSpec, p VideoParams, onAU func([]byte), onSpeed func(float64)) error {
+	args := ffmpegArgs(spec, p, false)
+	// -progress vai para o stderr: linhas "chave=valor" a cada segundo.
+	args = append([]string{"-progress", "pipe:2", "-stats_period", "1"}, args...)
+	cmd := exec.CommandContext(ctx, ffmpeg, args...)
 	cmd.SysProcAttr = hiddenLowPrio()
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return err
 	}
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
+	stderrPipe, err := cmd.StderrPipe()
+	if err != nil {
+		return err
+	}
 	if err := cmd.Start(); err != nil {
 		return err
 	}
+	var errMu sync.Mutex
+	var errText strings.Builder
+	errDone := make(chan struct{})
+	go func() {
+		defer close(errDone)
+		sc := bufio.NewScanner(stderrPipe)
+		for sc.Scan() {
+			line := sc.Text()
+			if v, ok := strings.CutPrefix(line, "speed="); ok {
+				if f, err := strconv.ParseFloat(strings.TrimSuffix(strings.TrimSpace(v), "x"), 64); err == nil && onSpeed != nil {
+					onSpeed(f)
+				}
+				continue
+			}
+			if k, _, ok := strings.Cut(line, "="); ok && !strings.Contains(k, " ") {
+				continue // outras linhas do -progress
+			}
+			errMu.Lock()
+			if errText.Len() < 4096 {
+				errText.WriteString(line + "\n")
+			}
+			errMu.Unlock()
+		}
+	}()
 	splitErr := splitAccessUnits(stdout, onAU)
 	werr := cmd.Wait()
+	<-errDone
 	if ctx.Err() != nil {
 		return nil
 	}
 	if werr != nil {
-		return fmt.Errorf("ffmpeg saiu: %v: %s", werr, strings.TrimSpace(stderr.String()))
+		errMu.Lock()
+		defer errMu.Unlock()
+		return fmt.Errorf("ffmpeg saiu: %v: %s", werr, strings.TrimSpace(errText.String()))
 	}
 	return splitErr
 }

@@ -76,10 +76,26 @@ window.tela.onLive((list) => {
 window.tela.onNetwork((n) => { $('#net-warning').hidden = n.ok; });
 
 // ---------- Transmitir: escolher tela/app ----------
-const picker = { tab: 'windows', data: null, selected: null, timer: null };
+const picker = { tab: 'windows', data: null, selected: null, timer: null, res: 1080, fps: 60 };
+
+// Padrão: 1080p60 com encoder de hardware, 720p30 sem. A última escolha é lembrada.
+async function initQuality() {
+  const enc = await window.tela.getEncoder();
+  const noHw = enc.hardware === false;
+  picker.res = state.config.res ?? (noHw ? 720 : 1080);
+  picker.fps = state.config.fps ?? (noHw ? 30 : 60);
+  renderSeg();
+}
+function renderSeg() {
+  $$('#seg-res button').forEach((b) => b.classList.toggle('on', Number(b.dataset.v) === picker.res));
+  $$('#seg-fps button').forEach((b) => b.classList.toggle('on', Number(b.dataset.v) === picker.fps));
+}
+$$('#seg-res button').forEach((b) => b.addEventListener('click', () => { picker.res = Number(b.dataset.v); renderSeg(); }));
+$$('#seg-fps button').forEach((b) => b.addEventListener('click', () => { picker.fps = Number(b.dataset.v); renderSeg(); }));
 
 async function openPicker() {
   picker.selected = null;
+  initQuality();
   $('#btn-golive').disabled = true;
   $('#source-grid').innerHTML = '<div class="source-loading">Carregando…</div>';
   show('picker');
@@ -156,7 +172,8 @@ async function goLive() {
   hide('picker');
   if (!(await ensureFirewall())) return;
   const title = s.kind === 'screen' ? s.name : s.name.slice(0, 80);
-  await window.tela.startBroadcast({ kind: s.kind, monitorIndex: s.monitorIndex, hwnd: s.hwnd, title, res: 1080, fps: 60 });
+  state.config = await window.tela.setConfig({ res: picker.res, fps: picker.fps });
+  await window.tela.startBroadcast({ kind: s.kind, monitorIndex: s.monitorIndex, hwnd: s.hwnd, title, res: picker.res, fps: picker.fps });
 }
 
 $('#btn-go').addEventListener('click', openPicker);
@@ -187,7 +204,16 @@ function renderBroadcast() {
   sub.textContent = b.starting ? 'Preparando a transmissão'
     : b.viewers === 0 ? 'Ninguém assistindo ainda'
     : b.viewers === 1 ? '1 pessoa assistindo' : `${b.viewers} pessoas assistindo`;
+  const warn = $('#my-live-warn');
+  warn.hidden = !(b.reduced && QUALITY_WARN[b.reason] && b.viewers > 0);
+  if (!warn.hidden) warn.textContent = QUALITY_WARN[b.reason];
 }
+
+const QUALITY_WARN = {
+  upload: 'Sua internet está no limite, a qualidade foi reduzida.',
+  viewer: 'A internet de quem está assistindo está fraca, a qualidade foi reduzida.',
+  pc: 'Seu computador está no limite, a qualidade foi reduzida.',
+};
 
 window.tela.onBroadcast((b) => { state.broadcast = b; renderBroadcast(); });
 
@@ -286,6 +312,35 @@ function checkBlack(w) {
 }
 
 $('#btn-back').addEventListener('click', stopWatching);
+
+// "Informações": FPS, resolução e ping (escondido por padrão).
+let infoTimer = null;
+let infoOpen = false;
+$('#btn-info').addEventListener('click', () => {
+  infoOpen = !infoOpen;
+  $('#info-panel').hidden = !infoOpen;
+  $('#btn-info').classList.toggle('on', infoOpen);
+  clearInterval(infoTimer);
+  if (infoOpen) { updateInfo(); infoTimer = setInterval(updateInfo, 1000); }
+});
+async function updateInfo() {
+  const w = state.watching;
+  if (!w || !w.pc) return;
+  const stats = await w.pc.getStats();
+  let fps = null, width = null, height = null, rtt = null, pairId = null;
+  stats.forEach((r) => {
+    if (r.type === 'inbound-rtp' && r.kind === 'video') {
+      fps = r.framesPerSecond; width = r.frameWidth; height = r.frameHeight;
+    }
+    if (r.type === 'transport' && r.selectedCandidatePairId) pairId = r.selectedCandidatePairId;
+  });
+  stats.forEach((r) => {
+    if (r.type === 'candidate-pair' && (r.id === pairId || (!pairId && r.nominated)) && r.currentRoundTripTime != null) rtt = r.currentRoundTripTime;
+  });
+  $('#info-fps').textContent = fps != null ? Math.round(fps) : '–';
+  $('#info-res').textContent = width ? `${width} × ${height}` : '–';
+  $('#info-ping').textContent = rtt != null ? `${Math.max(1, Math.round(rtt * 1000))} ms` : '–';
+}
 
 // tela cheia: botão, duplo clique e Esc
 async function toggleFullscreen() {
