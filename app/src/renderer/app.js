@@ -826,6 +826,12 @@ function switchStream(dir) {
 // Chamado pelo processo principal quando um atalho global é apertado.
 window.__telaHotkey = async (action) => {
   if (action === 'pip') return togglePip();
+  if (action === 'pipMute') {
+    if (!isWatching()) return;
+    $('#btn-mute').click();
+    showPipLabel($('#watch').classList.contains('muted') ? 'Som desligado' : 'Som ligado');
+    return;
+  }
   if (action === 'next' || action === 'prev') {
     switchStream(action === 'next' ? 1 : -1);
     // com o Tela fora de foco (jogando), abre a janela flutuante sozinho
@@ -868,9 +874,9 @@ function prettyAccel(acc) {
   if (!acc) return 'Desligado';
   return acc.split('+').map((p) => PRETTY[p] || p).join(' + ');
 }
-const HK_LABELS = { fullscreen: 'Tela cheia', mute: 'Silenciar', pip: 'Janela flutuante', next: 'Próxima transmissão', prev: 'Transmissão anterior' };
-const HK_GLOBAL = ['pip', 'next', 'prev'];
-const HK_DEFAULT = { fullscreen: 'F', mute: 'M', pip: 'Ctrl+Alt+P', next: 'Ctrl+Alt+Right', prev: 'Ctrl+Alt+Left' };
+const HK_LABELS = { fullscreen: 'Tela cheia', mute: 'Silenciar', pip: 'Janela flutuante', pipMute: 'Silenciar dentro do jogo', next: 'Próxima transmissão', prev: 'Transmissão anterior' };
+const HK_GLOBAL = ['pip', 'pipMute', 'next', 'prev'];
+const HK_DEFAULT = { fullscreen: 'F', mute: 'M', pip: 'Ctrl+Alt+P', pipMute: 'Ctrl+Alt+M', next: 'Ctrl+Alt+Right', prev: 'Ctrl+Alt+Left' };
 let hkCapture = null; // ação sendo gravada
 let hkStatus = {};
 

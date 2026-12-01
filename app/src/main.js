@@ -98,9 +98,9 @@ const THEMES = {
 const themeColors = () => THEMES[config.theme] || THEMES.sunset;
 
 // Atalhos (formato do Electron). fullscreen/mute só valem com o Tela em foco;
-// pip/next/prev são globais: funcionam de dentro do jogo.
-const DEFAULT_HOTKEYS = { fullscreen: 'F', mute: 'M', pip: 'Ctrl+Alt+P', next: 'Ctrl+Alt+Right', prev: 'Ctrl+Alt+Left' };
-const GLOBAL_HOTKEYS = ['pip', 'next', 'prev'];
+// pip/pipMute/next/prev são globais: funcionam de dentro do jogo.
+const DEFAULT_HOTKEYS = { fullscreen: 'F', mute: 'M', pip: 'Ctrl+Alt+P', pipMute: 'Ctrl+Alt+M', next: 'Ctrl+Alt+Right', prev: 'Ctrl+Alt+Left' };
+const GLOBAL_HOTKEYS = ['pip', 'pipMute', 'next', 'prev'];
 function loadConfig() {
   try {
     const text = fs.readFileSync(configPath(), 'utf8').replace(/^﻿/, ''); // tolera BOM
