@@ -48,13 +48,13 @@ type viewer struct {
 	health   ViewerHealth
 	lastRR   time.Time
 	// histórico de ping (últimos segundos) e sequências de leituras ruins
-	rttHist               []rttSample
-	lossStreak, rttStreak int
-	id                    int64
-	pc                    *webrtc.PeerConnection
-	ws                    *websocket.Conn
-	wsMu                  sync.Mutex
-	addr                  string
+	rttHist                             []rttSample
+	lossStreak, rttStreak, jitterStreak int
+	id                                  int64
+	pc                                  *webrtc.PeerConnection
+	ws                                  *websocket.Conn
+	wsMu                                sync.Mutex
+	addr                                string
 }
 
 func (v *viewer) send(msg any) error {
@@ -198,6 +198,20 @@ func (b *Broadcaster) Health() []ViewerHealth {
 	return out
 }
 
+// Goodbye avisa todos os espectadores que a transmissão terminou (de propósito),
+// para o app deles mostrar "A transmissão terminou" na hora.
+func (b *Broadcaster) Goodbye() {
+	b.mu.Lock()
+	vs := make([]*viewer, 0, len(b.viewers))
+	for v := range b.viewers {
+		vs = append(vs, v)
+	}
+	b.mu.Unlock()
+	for _, v := range vs {
+		_ = v.send(map[string]any{"type": "end"})
+	}
+}
+
 func (b *Broadcaster) ViewerCount() int {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -242,7 +256,7 @@ func (b *Broadcaster) handleWS(w http.ResponseWriter, r *http.Request) {
 		log.Printf("addtrack: %v", err)
 		return
 	}
-	go b.readRTCP(v, tr.Sender())
+	go safe("relatórios do espectador", func() { b.readRTCP(v, tr.Sender()) })
 	if b.audioTrack != nil {
 		atr, err := pc.AddTransceiverFromTrack(b.audioTrack, webrtc.RTPTransceiverInit{Direction: webrtc.RTPTransceiverDirectionSendonly})
 		if err != nil {
@@ -366,6 +380,7 @@ func (v *viewer) updateHealth(r rtcp.ReceptionReport) {
 	now := time.Now()
 	v.lastRR = now
 	v.health.Loss = float64(r.FractionLost) / 256
+	v.health.Jitter = float64(r.Jitter) / 90000 // em unidades de 1/90000 s (vídeo)
 	v.health.HaveLSR = r.LastSenderReport != 0
 	if r.LastSenderReport != 0 {
 		rtt := float64(ntpCompact(now)-r.LastSenderReport-r.Delay) / 65536
@@ -390,6 +405,9 @@ type rttSample struct {
 // evaluateLocked decide se este espectador está com problema de rede.
 //   - Perda de pacotes é o sinal principal: acima de 5% em 2 leituras seguidas
 //     (ou acima de 15% de uma vez).
+//   - Chegada irregular dos pacotes (jitter) acima de 30 ms por 3 leituras
+//     seguidas (6 s): é o sinal de conexão entupida (fila no roteador), que
+//     trava a imagem mesmo sem perder pacotes. Trocar de caminho não causa isso.
 //   - Ping só conta se SUBIR em relação aos últimos 6 s e ficar alto por 5
 //     leituras seguidas (10 s). Quando o ZeroTier troca de caminho (direto ↔
 //     retransmitido), o ping muda de patamar e fica estável: isso não é
@@ -414,7 +432,12 @@ func (v *viewer) evaluateLocked() {
 	} else {
 		v.rttStreak = 0
 	}
-	h.Congested = h.Loss > 0.15 || v.lossStreak >= 2 || v.rttStreak >= 5
+	if h.Jitter > 0.03 {
+		v.jitterStreak++
+	} else {
+		v.jitterStreak = 0
+	}
+	h.Congested = h.Loss > 0.15 || v.lossStreak >= 2 || v.rttStreak >= 5 || v.jitterStreak >= 3
 }
 
 func ntpCompact(t time.Time) uint32 {

@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"log"
+	"math"
 	"os"
 	"strings"
 	"sync"
@@ -73,6 +74,7 @@ type ViewerHealth struct {
 	RTT       float64 // segundos
 	BaseRTT   float64 // menor RTT visto (referência)
 	HaveLSR   bool    // o relatório trouxe referência para medir o ping
+	Jitter    float64 // irregularidade na chegada dos pacotes (segundos)
 	Congested bool
 }
 
@@ -89,6 +91,7 @@ type QualityCtl struct {
 	reason    string // "", "upload", "viewer" ou "pc"
 	apply     func(r Rung, level int, reason string)
 	overload  int // leituras seguidas de encoder lento
+	lastLag   float64
 	fake      fakeCond
 	started   time.Time
 }
@@ -110,16 +113,18 @@ func (q *QualityCtl) EncoderLag(lag float64) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	if q.fake.active("TELA_FAKE_OVERLOAD", q.started) {
-		lag = 1
+		lag = math.Max(1.1, q.lastLag+0.3) // simula fila crescendo
 	}
 	if debugLag {
 		log.Printf("atraso do encoder: %.3f s", lag)
 	}
-	if lag > 0.5 {
+	// Sobrecarga = atraso acima de 1 s E crescendo leitura após leitura.
+	if lag > 1.0 && lag > q.lastLag+0.05 {
 		q.overload++
-	} else {
+	} else if lag <= 1.0 {
 		q.overload = 0
 	}
+	q.lastLag = lag
 }
 
 // Tick é chamado a cada 2 s com a saúde de cada espectador.

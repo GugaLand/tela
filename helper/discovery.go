@@ -8,6 +8,8 @@ import (
 	"slices"
 	"sort"
 	"strconv"
+	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -38,6 +40,8 @@ type Announcement struct {
 	FPS     int    `json:"fps"`
 	Viewers int    `json:"viewers"`
 	Self    bool   `json:"self,omitempty"`
+	// Bye: "parei de transmitir" (enviado ao encerrar de propósito).
+	Bye bool `json:"bye,omitempty"`
 	// IPs alternativos (quando os dois PCs estão em mais de uma rede ZeroTier).
 	IPs []string `json:"ips,omitempty"`
 }
@@ -67,19 +71,32 @@ func ztFor(zt []ZTAddr, ip net.IP) *ZTAddr {
 }
 
 // runResponder responde às perguntas de descoberta enquanto ctx estiver ativo.
-func runResponder(ctx context.Context, zt []ZTAddr, info func() Announcement) error {
+// Devolve sayBye: ao parar a transmissão de propósito, avisa direto quem
+// perguntou nos últimos segundos, para o cartão sumir da lista deles na hora.
+func runResponder(ctx context.Context, zt []ZTAddr, info func() Announcement) (sayBye func(), err error) {
 	lc := net.ListenConfig{Control: broadcastSock}
 	pc, err := lc.ListenPacket(ctx, "udp4", "0.0.0.0:"+strconv.Itoa(discoveryPort))
 	if err != nil {
-		return err
+		return nil, err
 	}
-	go func() { <-ctx.Done(); pc.Close() }()
+	var mu sync.Mutex
+	askers := map[string]*net.UDPAddr{} // quem perguntou recentemente
+	askedAt := map[string]time.Time{}
+	closed := false
 	go func() {
+		defer func() {
+			if r := recover(); r != nil {
+				log.Printf("descoberta: erro inesperado ao responder: %v", r)
+			}
+		}()
 		buf := make([]byte, 512)
 		for {
 			n, from, err := pc.ReadFrom(buf)
 			if err != nil {
-				return
+				if ctx.Err() != nil {
+					return
+				}
+				continue
 			}
 			src, ok := from.(*net.UDPAddr)
 			if !ok || string(buf[:n]) != discoveryQuery {
@@ -93,13 +110,41 @@ func runResponder(ctx context.Context, zt []ZTAddr, info func() Announcement) er
 			a.IP = local.IP.String()
 			b, _ := json.Marshal(a)
 			pc.WriteTo(b, src)
+			mu.Lock()
+			askers[src.String()] = src
+			askedAt[src.String()] = time.Now()
+			mu.Unlock()
 		}
 	}()
-	return nil
+	sayBye = func() {
+		mu.Lock()
+		defer mu.Unlock()
+		if closed {
+			return
+		}
+		closed = true
+		a := info()
+		a.Bye = true
+		b, _ := json.Marshal(a)
+		for k, addr := range askers {
+			if time.Since(askedAt[k]) < 15*time.Second {
+				pc.WriteTo(b, addr)
+			}
+		}
+		pc.Close()
+	}
+	go func() { <-ctx.Done(); time.Sleep(2 * time.Second); sayBye() }() // garantia
+	return sayBye, nil
 }
 
 // runDiscover pergunta periodicamente quem está ao vivo e escreve no stdout
 // um evento {"event":"live","list":[...]} sempre que a lista muda.
+//
+// Resistente a perdas: com a conexão carregada (por exemplo, transmitindo e
+// assistindo ao mesmo tempo), algumas respostas se perdem. Por isso:
+//   - uma transmissão só some da lista depois de 15 s sem nenhuma resposta;
+//   - além do broadcast, pergunta direto (unicast) a quem já respondeu antes;
+//   - refaz a detecção do ZeroTier a cada 15 s (rede reconectada, IP novo).
 func runDiscover(ctx context.Context, zt []ZTAddr, extraIPs []string) error {
 	lc := net.ListenConfig{Control: broadcastSock}
 	pc, err := lc.ListenPacket(ctx, "udp4", "0.0.0.0:0")
@@ -108,19 +153,44 @@ func runDiscover(ctx context.Context, zt []ZTAddr, extraIPs []string) error {
 	}
 	defer pc.Close()
 
+	const (
+		expireAfter = 15 * time.Second
+		rememberIP  = 2 * time.Minute
+	)
 	type entry struct {
 		a    Announcement
 		seen time.Time
 	}
 	entries := map[string]*entry{}
+	known := map[string]time.Time{} // IPs que já responderam (para perguntar direto)
 	replies := make(chan Announcement, 64)
 
+	var ztMu sync.Mutex
+	isSelf := func(ip net.IP) bool {
+		ztMu.Lock()
+		defer ztMu.Unlock()
+		for _, z := range zt {
+			if z.IP.Equal(ip) {
+				return true
+			}
+		}
+		return false
+	}
+
 	go func() {
+		defer func() {
+			if r := recover(); r != nil {
+				log.Printf("descoberta: erro inesperado ao ler respostas: %v", r)
+			}
+		}()
 		buf := make([]byte, 2048)
 		for {
 			n, from, err := pc.ReadFrom(buf)
 			if err != nil {
-				return
+				if ctx.Err() != nil {
+					return
+				}
+				continue
 			}
 			var a Announcement
 			if json.Unmarshal(buf[:n], &a) != nil || a.ID == "" {
@@ -128,31 +198,39 @@ func runDiscover(ctx context.Context, zt []ZTAddr, extraIPs []string) error {
 			}
 			if src, ok := from.(*net.UDPAddr); ok {
 				a.IP = src.IP.String()
-				for _, z := range zt {
-					if z.IP.Equal(src.IP) {
-						a.Self = true
-					}
-				}
+				a.Self = isSelf(src.IP)
 			}
-			replies <- a
+			select {
+			case replies <- a:
+			case <-ctx.Done():
+				return
+			}
 		}
 	}()
 
-	var targets []*net.UDPAddr
-	for _, z := range zt {
-		targets = append(targets, &net.UDPAddr{IP: z.Broadcast(), Port: discoveryPort})
-	}
-	// IPs digitados à mão (Configurações) também são consultados diretamente.
+	var manual []*net.UDPAddr
 	for _, s := range extraIPs {
-		if ip := net.ParseIP(s).To4(); ip != nil {
-			targets = append(targets, &net.UDPAddr{IP: ip, Port: discoveryPort})
+		if ip := net.ParseIP(strings.TrimSpace(s)).To4(); ip != nil {
+			manual = append(manual, &net.UDPAddr{IP: ip, Port: discoveryPort})
 		}
 	}
 	ask := func() {
-		for _, t := range targets {
-			if _, err := pc.WriteTo([]byte(discoveryQuery), t); err != nil {
-				log.Printf("descoberta %s: %v", t, err)
+		ztMu.Lock()
+		targets := make([]*net.UDPAddr, 0, len(zt)+len(manual)+len(known))
+		for _, z := range zt {
+			targets = append(targets, &net.UDPAddr{IP: z.Broadcast(), Port: discoveryPort})
+		}
+		ztMu.Unlock()
+		targets = append(targets, manual...)
+		for ip, t := range known {
+			if time.Since(t) > rememberIP {
+				delete(known, ip)
+				continue
 			}
+			targets = append(targets, &net.UDPAddr{IP: net.ParseIP(ip), Port: discoveryPort})
+		}
+		for _, t := range targets {
+			pc.WriteTo([]byte(discoveryQuery), t)
 		}
 	}
 
@@ -161,7 +239,7 @@ func runDiscover(ctx context.Context, zt []ZTAddr, extraIPs []string) error {
 		list := []Announcement{}
 		now := time.Now()
 		for k, e := range entries {
-			if now.Sub(e.seen) > 5*time.Second {
+			if now.Sub(e.seen) > expireAfter {
 				delete(entries, k)
 				continue
 			}
@@ -178,11 +256,19 @@ func runDiscover(ctx context.Context, zt []ZTAddr, extraIPs []string) error {
 	ask()
 	tick := time.NewTicker(1500 * time.Millisecond)
 	defer tick.Stop()
+	rezt := time.NewTicker(15 * time.Second)
+	defer rezt.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return nil
 		case a := <-replies:
+			if a.Bye {
+				delete(entries, a.ID)
+				publish()
+				continue
+			}
+			known[a.IP] = time.Now()
 			if old, ok := entries[a.ID]; ok {
 				// Mantém o primeiro IP como principal (lista estável) e acumula os outros.
 				ips := old.a.IPs
@@ -198,6 +284,12 @@ func runDiscover(ctx context.Context, zt []ZTAddr, extraIPs []string) error {
 		case <-tick.C:
 			ask()
 			publish()
+		case <-rezt.C:
+			if fresh, err := findZeroTier(); err == nil && len(fresh) > 0 {
+				ztMu.Lock()
+				zt = fresh
+				ztMu.Unlock()
+			}
 		}
 	}
 }

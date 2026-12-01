@@ -42,7 +42,12 @@ func newPacedVideo(track *webrtc.TrackLocalStaticRTP) *pacedVideo {
 		queue:      make(chan *rtp.Packet, 8192),
 	}
 	p.SetBitrate(8000)
-	go p.run()
+	go func() {
+		for { // se o envio der erro inesperado, recomeça (não derruba o helper)
+			safe("envio de vídeo", p.run)
+			time.Sleep(100 * time.Millisecond)
+		}
+	}()
 	return p
 }
 

@@ -17,8 +17,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	"golang.org/x/sys/windows"
 )
 
 const (
@@ -201,11 +199,13 @@ func serve(fs *flag.FlagSet, args []string, port *int, ipFlag *string, watchStdi
 		audioExcl  = fs.String("audio-exclude", "discord.exe,discordptb.exe,discordcanary.exe", "executáveis excluídos do áudio (Tela inteira)")
 		parentPID  = fs.Uint("parent-pid", 0, "processo do app Tela (excluído do áudio, com filhos)")
 		audioPID   = fs.Uint("audio-pid", 0, "(testes) captura o áudio só deste processo")
+		idFlag     = fs.String("id", "", "identificador da transmissão (o app mantém o mesmo ao reiniciar)")
 	)
 	fs.Parse(args)
 
-	// Prioridade baixa: o jogo vem primeiro.
-	windows.SetPriorityClass(windows.CurrentProcess(), windows.BELOW_NORMAL_PRIORITY_CLASS)
+	// Prioridade normal: o helper usa ~1–3% de um núcleo, mas o envio do vídeo
+	// precisa ser pontual; com prioridade baixa, um jogo pesado fazia a imagem
+	// engasgar para quem assiste. (O x264, que pesa, continua com prioridade baixa.)
 
 	ff := *ffmpegPath
 	if ff == "" {
@@ -262,7 +262,10 @@ func serve(fs *flag.FlagSet, args []string, port *int, ipFlag *string, watchStdi
 	if *title == "" {
 		*title = "Tela inteira"
 	}
-	id := randomID()
+	id := *idFlag
+	if id == "" {
+		id = randomID()
+	}
 	ladder := buildLadder(src.NativeW, src.NativeH, *res, *fps)
 	ctl := newEncoderCtl(ff, spec, params, b)
 	b.SetVideoBitrate(params.BitrateKbps)
@@ -281,7 +284,12 @@ func serve(fs *flag.FlagSet, args []string, port *int, ipFlag *string, watchStdi
 		ctl.reconfigure(r)
 		emitQuality(r, level, reason)
 	})
-	ctl.onLag = q.EncoderLag
+	// "PC no limite" só no modo sem placa de vídeo (x264). Encoders da placa
+	// (NVENC/AMF/QSV) praticamente não ficam sobrecarregados em 1080p/1440p, e
+	// a medição dava alarme falso quando a tela gera poucos quadros.
+	if !spec.Hardware {
+		ctl.onLag = q.EncoderLag
+	}
 	log.Printf("escada de qualidade: %v", ladder)
 
 	// Áudio: só do app da janela (modo aplicativo) ou de todos os apps menos os
@@ -332,7 +340,8 @@ func serve(fs *flag.FlagSet, args []string, port *int, ipFlag *string, watchStdi
 		emit("error", map[string]any{"code": "network", "detail": err.Error()})
 		log.Fatal(err)
 	}
-	if err := runResponder(ctx, zt, announce); err != nil {
+	sayBye, err := runResponder(ctx, zt, announce)
+	if err != nil {
 		emit("error", map[string]any{"code": "network", "detail": err.Error()})
 		log.Fatal(err)
 	}
@@ -373,6 +382,8 @@ func serve(fs *flag.FlagSet, args []string, port *int, ipFlag *string, watchStdi
 	}()
 
 	<-ctx.Done()
+	b.Goodbye() // avisa quem está assistindo que a transmissão terminou
+	sayBye()    // e tira o cartão da lista "Ao vivo agora" de todo mundo
 	ctl.stop()
 	actl.Stop()
 }
@@ -393,7 +404,7 @@ func logDiag(b *Broadcaster, ctl *encoderCtl, hs []ViewerHealth) {
 			float64(frames-lastDiag.frames)/secs, float64(bytes-lastDiag.bytes)*8/secs/1000,
 			p.Width, p.Height, p.FPS, p.BitrateKbps, b.video.BacklogMs())
 		for _, h := range hs {
-			line += fmt.Sprintf(" | %s: perda %.1f%%, ping %.0f ms", h.Who, h.Loss*100, h.RTT*1000)
+			line += fmt.Sprintf(" | %s: perda %.1f%%, ping %.0f ms, jitter %.0f ms", h.Who, h.Loss*100, h.RTT*1000, h.Jitter*1000)
 		}
 		log.Print(line)
 	}

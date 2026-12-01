@@ -4,7 +4,8 @@ const $$ = (sel) => [...document.querySelectorAll(sel)];
 
 const state = {
   config: null,
-  live: [],
+  live: [],        // lista exibida (inclui quem você está assistindo)
+  discovered: [],  // o que a descoberta respondeu de fato
   broadcast: null,
   watching: null,
 };
@@ -66,15 +67,28 @@ function renderLive() {
 }
 
 window.tela.onLive((list) => {
-  state.live = list || [];
-  renderLive();
+  state.discovered = list || [];
   // Atualiza os dados das transmissões que estão sendo assistidas.
   for (const s of sessions) {
-    const cur = state.live.find((a) => a.id === s.entry.id);
+    const cur = state.discovered.find((a) => a.id === s.entry.id);
     if (cur) s.entry = cur;
   }
-  if (isWatching()) renderAddButton();
+  refreshLive();
 });
+
+// Lista exibida = o que a descoberta respondeu + quem você está assistindo e
+// está conectado (não some se uma resposta se perder com a conexão carregada).
+// Recalculada também quando uma sessão conecta, cai, termina ou é fechada.
+function refreshLive() {
+  state.live = (state.discovered || []).slice();
+  for (const s of sessions) {
+    if (!s.closed && !s.ended && s.pc && s.pc.connectionState === 'connected' && !state.live.some((a) => a.id === s.entry.id)) {
+      state.live.push(s.entry);
+    }
+  }
+  renderLive();
+  if (isWatching()) renderAddButton();
+}
 window.tela.onNetwork((n) => { $('#net-warning').hidden = n.ok; });
 
 // ---------- Transmitir: escolher tela/app ----------
@@ -332,6 +346,7 @@ function removeSession(s) {
   s.audio.srcObject = null;
   s.tile.remove();
   sessions.splice(i, 1);
+  refreshLive();
   if (audioId === s.entry.id) audioId = sessions.length ? sessions[0].entry.id : null;
   if (!sessions.length) {
     hide('watch');
@@ -426,9 +441,11 @@ function connect(s, ipIndex) {
   pc.onconnectionstatechange = () => {
     if (pc.connectionState === 'connected') { s.connected = true; s.retries = 0; }
     if (pc.connectionState === 'failed') ws.close();
+    refreshLive();
   };
   ws.onmessage = async (ev) => {
     const msg = JSON.parse(ev.data);
+    if (msg.type === 'end') { s.ended = true; refreshLive(); return; } // quem transmitia parou de propósito
     if (msg.type === 'offer') {
       await pc.setRemoteDescription({ type: 'offer', sdp: msg.sdp });
       const answer = await pc.createAnswer();
@@ -440,9 +457,10 @@ function connect(s, ipIndex) {
   ws.onclose = () => {
     pc.close();
     if (s.closed) return;
-    const stillLive = state.live.some((a) => a.id === s.entry.id);
+    refreshLive();
+    const stillLive = (state.discovered || []).some((a) => a.id === s.entry.id);
     s.retries++;
-    if (!stillLive && s.retries > 2) {
+    if (s.ended || (!stillLive && s.retries > 2)) {
       setTileStatus(s, 'A transmissão terminou.', true);
       s.video.srcObject = null;
       setTimeout(() => removeSession(s), 2500);

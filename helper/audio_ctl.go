@@ -46,7 +46,7 @@ func (a *audioCtl) setViewers(n int) {
 		if a.cancel == nil {
 			ctx, cancel := context.WithCancel(context.Background())
 			a.cancel = cancel
-			go a.run(ctx)
+			go safe("áudio", func() { a.run(ctx) })
 		}
 		a.mu.Unlock()
 		return
@@ -96,7 +96,7 @@ func (a *audioCtl) runOpus(ctx context.Context, mixer *audioMixer) error {
 		"-f", "s16le", "-ar", "48000", "-ac", "2", "-i", "pipe:0",
 		"-c:a", "libopus", "-b:a", "128k", "-vbr", "on", "-application", "lowdelay", "-frame_duration", "10",
 		"-f", "ogg", "-page_duration", "10000", "-flush_packets", "1", "-avioflags", "direct", "pipe:1")
-	cmd.SysProcAttr = hiddenLowPrio()
+	cmd.SysProcAttr = hiddenProc(false) // Opus: quase nada de processador
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return err
@@ -111,10 +111,12 @@ func (a *audioCtl) runOpus(ctx context.Context, mixer *audioMixer) error {
 	}
 
 	// Quem capturar: atualiza a cada 2 s (apps que começam a tocar entram sozinhos).
-	go a.watchSources(cctx, mixer)
-	go mixer.Run(cctx, func(pcm []byte) error {
-		_, err := stdin.Write(pcm)
-		return err
+	go safe("lista de apps com som", func() { a.watchSources(cctx, mixer) })
+	go safe("mixer de áudio", func() {
+		mixer.Run(cctx, func(pcm []byte) error {
+			_, err := stdin.Write(pcm)
+			return err
+		})
 	})
 
 	err = readOggOpus(stdout, a.onOpus)
@@ -158,7 +160,7 @@ func (a *audioCtl) watchSources(ctx context.Context, mixer *audioMixer) {
 		case <-ctx.Done():
 			return
 		case <-t.C:
-			update()
+			safe("lista de apps com som", update)
 		}
 	}
 }

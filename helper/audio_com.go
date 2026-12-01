@@ -52,7 +52,15 @@ type comObj struct {
 	vtbl *[32]uintptr
 }
 
+// eNoPointer é devolvido (sem chamar nada) quando o objeto é nulo: o Windows
+// às vezes responde "ok" com ponteiro vazio, por exemplo quando um app fecha o
+// som bem no meio da consulta. Antes isso derrubava o helper.
+const eNoPointer int32 = -2147467261 // E_POINTER
+
 func (o *comObj) call(method int, args ...uintptr) int32 {
+	if o == nil || o.vtbl == nil {
+		return eNoPointer
+	}
 	all := make([]uintptr, 0, len(args)+1)
 	all = append(all, uintptr(unsafe.Pointer(o)))
 	all = append(all, args...)
@@ -70,6 +78,9 @@ func (o *comObj) QueryInterface(iid *windows.GUID) (*comObj, error) {
 	var out *comObj
 	if hr := o.call(0, uintptr(unsafe.Pointer(iid)), uintptr(unsafe.Pointer(&out))); hr < 0 {
 		return nil, hrErr("QueryInterface", hr)
+	}
+	if out == nil {
+		return nil, hrErr("QueryInterface (vazio)", eNoPointer)
 	}
 	return out, nil
 }

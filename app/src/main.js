@@ -202,15 +202,26 @@ async function listAudioApps() {
 // ---------- Transmissão ----------
 let broadcast = null;
 let broadcastInfo = null;
+// Para reiniciar sozinho se o helper cair: as opções da transmissão atual, o
+// identificador (o mesmo após reiniciar, para quem assiste reconectar) e as
+// quedas recentes (no máximo 3 reinícios em 2 minutos).
+let wantLive = false;
+let liveOpts = null;
+let liveId = null;
+let crashTimes = [];
 
-function startBroadcast(opts) {
-  stopBroadcast();
-  const args = ['serve', '-stdin', '-name', config.name, '-title', opts.title,
+function startBroadcast(opts, restart = false) {
+  if (broadcast || !restart) stopBroadcast();
+  wantLive = true;
+  liveOpts = opts;
+  if (!restart || !liveId) liveId = require('crypto').randomBytes(6).toString('hex');
+  const args = ['serve', '-stdin', '-id', liveId, '-name', config.name, '-title', opts.title,
     '-res', String(opts.res ?? 1080), '-fps', String(opts.fps ?? 60),
     // O próprio Tela (e o som de quem você está assistindo) nunca vai no áudio.
     '-parent-pid', String(process.pid),
     '-audio-exclude', (config.audioExclude || []).join(',')];
   if (config.encoder) args.push('-encoder', config.encoder);
+  if (!app.isPackaged && process.env.TELA_PORT) args.push('-port', process.env.TELA_PORT); // só testes
   if (opts.kind === 'window') args.push('-hwnd', String(opts.hwnd));
   else args.push('-monitor', String(opts.monitorIndex ?? 0));
   broadcastInfo = { title: opts.title, viewers: 0, starting: true };
@@ -227,6 +238,19 @@ function startBroadcast(opts) {
     if (child !== broadcast) return;
     broadcast = null;
     const error = broadcastInfo && broadcastInfo.error ? broadcastInfo.error : (code !== 0 ? 'crashed' : null);
+    if (error === 'crashed' && wantLive && liveOpts) {
+      const now = Date.now();
+      crashTimes = crashTimes.filter((t) => now - t < 120000);
+      if (crashTimes.length < 3) {
+        crashTimes.push(now);
+        log(`transmissão: o helper caiu (código ${code}); reiniciando sozinho (${crashTimes.length}/3)`);
+        broadcastInfo = { ...(broadcastInfo || { title: liveOpts.title, viewers: 0 }), starting: true };
+        send('broadcast', broadcastInfo);
+        setTimeout(() => { if (wantLive && !broadcast) startBroadcast(liveOpts, true); }, 1000);
+        return;
+      }
+    }
+    wantLive = false;
     broadcastInfo = null;
     send('broadcast', error ? { ended: true, error } : null);
   });
@@ -234,7 +258,11 @@ function startBroadcast(opts) {
 }
 
 function stopBroadcast() {
-  if (!broadcast) return;
+  wantLive = false;
+  if (!broadcast) {
+    if (broadcastInfo) { broadcastInfo = null; send('broadcast', null); } // estava reiniciando
+    return;
+  }
   const b = broadcast;
   broadcast = null;
   broadcastInfo = null;

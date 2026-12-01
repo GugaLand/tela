@@ -93,6 +93,15 @@ func (pc *processCapture) Stop() {
 
 func (pc *processCapture) run(ctx context.Context, ready chan<- error) {
 	defer close(pc.done)
+	defer func() {
+		if r := recover(); r != nil {
+			log.Printf("áudio: erro inesperado na captura do processo %d (ignorado): %v", pc.pid, r)
+			select {
+			case ready <- fmt.Errorf("erro inesperado: %v", r):
+			default:
+			}
+		}
+	}()
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	coInit()
@@ -129,7 +138,7 @@ func (pc *processCapture) run(ctx context.Context, ready chan<- error) {
 		return
 	}
 	var capture *comObj
-	if hr := client.call(14, uintptr(unsafe.Pointer(&iidIAudioCaptureClient)), uintptr(unsafe.Pointer(&capture))); hr < 0 {
+	if hr := client.call(14, uintptr(unsafe.Pointer(&iidIAudioCaptureClient)), uintptr(unsafe.Pointer(&capture))); hr < 0 || capture == nil {
 		ready <- hrErr("GetService(IAudioCaptureClient)", hr)
 		return
 	}
@@ -180,7 +189,7 @@ func activateProcessLoopback(pid uint32) (*comObj, error) {
 	r, _, _ := procActivateAudioInterfaceAsync.Call(uintptr(unsafe.Pointer(path)), uintptr(unsafe.Pointer(&iidIAudioClient)),
 		uintptr(unsafe.Pointer(&pv)), uintptr(unsafe.Pointer(&handlerObj)), uintptr(unsafe.Pointer(&op)))
 	runtime.KeepAlive(&params)
-	if int32(r) < 0 {
+	if int32(r) < 0 || op == nil {
 		return nil, hrErr("ActivateAudioInterfaceAsync", int32(r))
 	}
 	defer op.Release()
@@ -194,7 +203,7 @@ func activateProcessLoopback(pid uint32) (*comObj, error) {
 	if hr := op.call(3, uintptr(unsafe.Pointer(&hrAct)), uintptr(unsafe.Pointer(&unk))); hr < 0 {
 		return nil, hrErr("GetActivateResult", hr)
 	}
-	if hrAct < 0 {
+	if hrAct < 0 || unk == nil {
 		return nil, hrErr("ativação do process loopback", hrAct)
 	}
 	defer unk.Release()

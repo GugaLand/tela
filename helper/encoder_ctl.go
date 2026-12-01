@@ -106,20 +106,23 @@ func (c *encoderCtl) loop(ctx context.Context, g int, p VideoParams) {
 	for ctx.Err() == nil {
 		t0 := time.Now()
 		first := true
-		err := runEncoder(ctx, c.ffmpeg, c.spec, p, func(au []byte) {
-			if first {
-				first = false
-				log.Printf("ffmpeg #%d (%dx%d@%d %dkbps): primeiro quadro em %v",
-					g, p.Width, p.Height, p.FPS, p.BitrateKbps, time.Since(t0).Round(time.Millisecond))
-			}
-			c.onAU(g, au, p.FPS)
-		}, func(lag float64) {
-			c.mu.Lock()
-			isActive := g == c.active
-			c.mu.Unlock()
-			if isActive && c.onLag != nil {
-				c.onLag(lag)
-			}
+		// safeErr: um erro inesperado aqui reinicia o encoder em vez de derrubar o helper.
+		err := safeErr("encoder", func() error {
+			return runEncoder(ctx, c.ffmpeg, c.spec, p, func(au []byte) {
+				if first {
+					first = false
+					log.Printf("ffmpeg #%d (%dx%d@%d %dkbps): primeiro quadro em %v",
+						g, p.Width, p.Height, p.FPS, p.BitrateKbps, time.Since(t0).Round(time.Millisecond))
+				}
+				c.onAU(g, au, p.FPS)
+			}, func(lag float64) {
+				c.mu.Lock()
+				isActive := g == c.active
+				c.mu.Unlock()
+				if isActive && c.onLag != nil {
+					c.onLag(lag)
+				}
+			})
 		})
 		if ctx.Err() != nil {
 			return

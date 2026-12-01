@@ -131,11 +131,18 @@ func ffmpegArgs(spec *encoderSpec, p VideoParams, probe bool) []string {
 	return args
 }
 
-func hiddenLowPrio() *syscall.SysProcAttr {
-	return &syscall.SysProcAttr{
-		HideWindow:    true,
-		CreationFlags: windows.CREATE_NO_WINDOW | windows.BELOW_NORMAL_PRIORITY_CLASS,
+// hiddenProc esconde a janela do ffmpeg. Prioridade:
+//   - encoder na placa de vídeo: NORMAL. Ele usa pouquíssimo processador, mas
+//     precisa ser atendido na hora; com prioridade baixa, um jogo pesado o
+//     deixava esperando e a imagem engasgava.
+//   - x264 (sem placa): ABAIXO DO NORMAL, porque ele pesa no processador e o
+//     jogo tem que vir primeiro.
+func hiddenProc(lowPriority bool) *syscall.SysProcAttr {
+	flags := uint32(windows.CREATE_NO_WINDOW)
+	if lowPriority {
+		flags |= windows.BELOW_NORMAL_PRIORITY_CLASS
 	}
+	return &syscall.SysProcAttr{HideWindow: true, CreationFlags: flags}
 }
 
 // probeEncoder testa cada caminho com a fonte real e devolve o primeiro que funciona.
@@ -156,7 +163,7 @@ func probeEncoder(ffmpeg string, p VideoParams, only string) (*encoderSpec, erro
 	for _, spec := range order {
 		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 		cmd := exec.CommandContext(ctx, ffmpeg, ffmpegArgs(spec, pp, true)...)
-		cmd.SysProcAttr = hiddenLowPrio()
+		cmd.SysProcAttr = hiddenProc(true)
 		var stderr bytes.Buffer
 		cmd.Stderr = &stderr
 		start := time.Now()
@@ -184,7 +191,7 @@ func runEncoder(ctx context.Context, ffmpeg string, spec *encoderSpec, p VideoPa
 	// -progress vai para o stderr: linhas "chave=valor" a cada segundo.
 	args = append([]string{"-progress", "pipe:2", "-stats_period", "1"}, args...)
 	cmd := exec.CommandContext(ctx, ffmpeg, args...)
-	cmd.SysProcAttr = hiddenLowPrio()
+	cmd.SysProcAttr = hiddenProc(!spec.Hardware)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return err

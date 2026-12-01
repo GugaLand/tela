@@ -32,7 +32,7 @@ func activeAudioPIDs() ([]uint32, error) {
 
 	var coll *comObj
 	// EnumAudioEndpoints(eRender=0, DEVICE_STATE_ACTIVE=1)
-	if hr := enum.call(3, 0, 1, uintptr(unsafe.Pointer(&coll))); hr < 0 {
+	if hr := enum.call(3, 0, 1, uintptr(unsafe.Pointer(&coll))); hr < 0 || coll == nil {
 		return nil, hrErr("EnumAudioEndpoints", hr)
 	}
 	defer coll.Release()
@@ -43,27 +43,27 @@ func activeAudioPIDs() ([]uint32, error) {
 	var out []uint32
 	for i := uint32(0); i < nDev; i++ {
 		var dev *comObj
-		if coll.call(4, uintptr(i), uintptr(unsafe.Pointer(&dev))) < 0 {
+		if coll.call(4, uintptr(i), uintptr(unsafe.Pointer(&dev))) < 0 || dev == nil {
 			continue
 		}
 		var mgr *comObj
 		hr := dev.call(3, uintptr(unsafe.Pointer(&iidIAudioSessionManager2)), clsctxAll, 0, uintptr(unsafe.Pointer(&mgr)))
 		dev.Release()
-		if hr < 0 {
+		if hr < 0 || mgr == nil {
 			continue
 		}
 		var senum *comObj
 		hr = mgr.call(5, uintptr(unsafe.Pointer(&senum))) // GetSessionEnumerator
 		mgr.Release()
-		if hr < 0 {
+		if hr < 0 || senum == nil {
 			continue
 		}
 		var count int32
 		senum.call(3, uintptr(unsafe.Pointer(&count)))
 		for j := int32(0); j < count; j++ {
 			var ctl *comObj
-			if senum.call(4, uintptr(j), uintptr(unsafe.Pointer(&ctl))) < 0 {
-				continue
+			if senum.call(4, uintptr(j), uintptr(unsafe.Pointer(&ctl))) < 0 || ctl == nil {
+				continue // a sessão sumiu entre contar e pegar (app fechou o som)
 			}
 			ctl2, err := ctl.QueryInterface(&iidIAudioSessionControl2)
 			ctl.Release()
