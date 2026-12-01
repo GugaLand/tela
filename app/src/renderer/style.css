@@ -423,3 +423,27 @@ body.fullscreen .fs-off { display: block; }
   background: var(--brand); color: #fff; font-size: 11px; font-weight: 800;
   letter-spacing: .03em; padding: 2px 6px; border-radius: 4px;
 }
+
+/* ---------- qualidade durante a transmissão ---------- */
+.lq-pick { margin-top: 8px; }
+.modal-body { overflow-y: auto; }
+
+/* ---------- atalhos ---------- */
+.hotkeys { display: grid; gap: 6px; }
+.hk-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 14px; }
+.hk-global { display: block; font-size: 11px; color: var(--muted); }
+.hk {
+  min-width: 150px; background: var(--bg-3); border: 1px solid var(--line); border-radius: 6px;
+  padding: 6px 10px; font-size: 13px; font-weight: 600; color: var(--text); text-align: center;
+}
+.hk:hover { border-color: var(--brand); }
+.hk.off { color: var(--muted); font-weight: 400; }
+.hk.busy { border-color: var(--red); color: #fa777c; }
+.hk.capturing { border-color: var(--brand); color: var(--brand); animation: hk-blink 1s ease-in-out infinite; }
+@keyframes hk-blink { 50% { opacity: .55; } }
+.hk-msg { color: #fa777c; font-size: 13px; margin: 8px 0 0; }
+.hk-help { font-size: 12px; margin: 8px 0 0; }
+.hk-help .link { margin: 0 0 0 6px; }
+
+/* ---------- janela flutuante: o vídeo que vai para o picture in picture ---------- */
+.pip-source { position: fixed; left: 0; bottom: 0; width: 2px; height: 2px; opacity: .01; pointer-events: none; }

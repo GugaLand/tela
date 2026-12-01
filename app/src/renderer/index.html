@@ -105,6 +105,7 @@
         <div class="my-live-sub" id="my-live-sub"></div>
         <div class="my-live-warn" id="my-live-warn" hidden></div>
       </div>
+      <button id="btn-live-quality" class="btn ghost" title="Mudar resolução e quadros por segundo sem parar">Qualidade</button>
       <button id="btn-stop" class="btn danger">Parar transmissão</button>
     </div>
     <div id="my-error" class="my-error" hidden></div>
@@ -148,6 +149,9 @@
       </button>
       <input id="volume" type="range" min="0" max="100" step="1" title="Volume">
     </div>
+    <button id="btn-pip" class="icon-btn" title="Janela flutuante">
+      <svg viewBox="0 0 24 24"><path d="M19 11h-8v6h8v-6zm4 8V5c0-1.1-.9-2-2-2H3a2 2 0 0 0-2 2v14c0 1.1.9 2 2 2h18a2 2 0 0 0 2-2zm-2 .02H3V4.97h18v14.05z"/></svg>
+    </button>
     <button id="btn-fullscreen" class="icon-btn" title="Tela cheia (F)">
       <svg class="fs-on" viewBox="0 0 24 24"><path d="M4 4h6v2H6v4H4zm10 0h6v6h-2V6h-4zM4 14h2v4h4v2H4zm14 0h2v6h-6v-2h4z"/></svg>
       <svg class="fs-off" viewBox="0 0 24 24"><path d="M8 4h2v6H4V8h4zm6 0h2v4h4v2h-6zM4 14h6v6H8v-4H4zm10 0h6v2h-4v4h-2z"/></svg>
@@ -202,6 +206,44 @@
   </div>
 </div>
 
+<!-- ===== Qualidade durante a transmissão ===== -->
+<div id="live-quality" class="modal-back" hidden>
+  <div class="modal small">
+    <div class="modal-head">
+      <h3>Qualidade da transmissão</h3>
+      <button class="icon-btn modal-close" data-close="live-quality"><svg viewBox="0 0 24 24"><path d="M18.4 4.2 12 10.6 5.6 4.2 4.2 5.6 10.6 12l-6.4 6.4 1.4 1.4 6.4-6.4 6.4 6.4 1.4-1.4-6.4-6.4 6.4-6.4z"/></svg></button>
+    </div>
+    <div class="modal-body">
+      <p class="muted">A troca é feita sem parar a transmissão: quem está assistindo nem percebe.</p>
+      <div class="quality-pick lq-pick">
+        <div class="qp-group">
+          <span class="qp-label">Resolução</span>
+          <div class="seg" id="lq-res">
+            <button data-v="720">720p</button>
+            <button data-v="1080">1080p</button>
+            <button data-v="1440">1440p</button>
+            <button data-v="2160">4K</button>
+            <button data-v="0">Fonte</button>
+          </div>
+        </div>
+        <div class="qp-group">
+          <span class="qp-label">Quadros por segundo</span>
+          <div class="seg" id="lq-fps">
+            <button data-v="15">15</button>
+            <button data-v="30">30</button>
+            <button data-v="60">60</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <div class="spacer"></div>
+      <button class="btn ghost" data-close="live-quality">Cancelar</button>
+      <button id="btn-lq-apply" class="btn primary">Aplicar</button>
+    </div>
+  </div>
+</div>
+
 <!-- ===== Primeira transmissão: permissão do Windows ===== -->
 <div id="firewall" class="modal-back" hidden>
   <div class="modal small">
@@ -245,6 +287,18 @@
         <input type="checkbox" id="set-tray">
         <span>Ao fechar a janela, continuar aberto perto do relógio<br><span class="muted">Clique no ícone do Tela ali para abrir de novo.</span></span>
       </label>
+
+      <div class="field-label theme-label">Atalhos</div>
+      <div class="hotkeys">
+        <div class="hk-row"><span>Tela cheia</span><button class="hk" data-hk="fullscreen"></button></div>
+        <div class="hk-row"><span>Silenciar</span><button class="hk" data-hk="mute"></button></div>
+        <div class="hk-row"><span>Janela flutuante <span class="hk-global">funciona dentro do jogo</span></span><button class="hk" data-hk="pip"></button></div>
+        <div class="hk-row"><span>Próxima transmissão <span class="hk-global">funciona dentro do jogo</span></span><button class="hk" data-hk="next"></button></div>
+        <div class="hk-row"><span>Transmissão anterior <span class="hk-global">funciona dentro do jogo</span></span><button class="hk" data-hk="prev"></button></div>
+      </div>
+      <p id="hk-msg" class="hk-msg" hidden></p>
+      <p class="hk-help muted">Clique num atalho e aperte as teclas novas. <b>Delete</b> desliga o atalho; <b>Esc</b> cancela.
+        <button id="hk-reset" class="link">Voltar ao padrão</button></p>
 
       <details class="advanced">
         <summary>Não estou vendo meu amigo na lista</summary>

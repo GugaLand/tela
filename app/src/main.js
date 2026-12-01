@@ -1,6 +1,6 @@
 'use strict';
 // Processo principal do Electron: janela, helper nativo, seleção de captura.
-const { app, BrowserWindow, ipcMain, desktopCapturer, screen, shell, Tray, Menu, nativeImage } = require('electron');
+const { app, BrowserWindow, ipcMain, desktopCapturer, screen, shell, Tray, Menu, nativeImage, globalShortcut } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -96,6 +96,11 @@ const THEMES = {
   grafite: { bg: '#121318', bar: '#0b0c10', symbols: '#e8e8f0' },
 };
 const themeColors = () => THEMES[config.theme] || THEMES.sunset;
+
+// Atalhos (formato do Electron). fullscreen/mute só valem com o Tela em foco;
+// pip/next/prev são globais: funcionam de dentro do jogo.
+const DEFAULT_HOTKEYS = { fullscreen: 'F', mute: 'M', pip: 'Ctrl+Alt+P', next: 'Ctrl+Alt+Right', prev: 'Ctrl+Alt+Left' };
+const GLOBAL_HOTKEYS = ['pip', 'next', 'prev'];
 function loadConfig() {
   try {
     const text = fs.readFileSync(configPath(), 'utf8').replace(/^﻿/, ''); // tolera BOM
@@ -105,6 +110,29 @@ function loadConfig() {
   if (!Array.isArray(config.audioExclude)) config.audioExclude = DEFAULT_AUDIO_EXCLUDE.slice();
   if (!THEMES[config.theme]) config.theme = 'sunset';
   if (typeof config.closeToTray !== 'boolean') config.closeToTray = true;
+  config.hotkeys = { ...DEFAULT_HOTKEYS, ...(config.hotkeys || {}) };
+}
+
+// ---------- Atalhos globais (funcionam com o jogo em foco) ----------
+let hotkeyStatus = {};
+function registerGlobalHotkeys() {
+  globalShortcut.unregisterAll();
+  hotkeyStatus = {};
+  for (const action of GLOBAL_HOTKEYS) {
+    const acc = config.hotkeys[action];
+    if (!acc) { hotkeyStatus[action] = 'off'; continue; }
+    let ok = false;
+    try { ok = globalShortcut.register(acc, () => runHotkey(action)); } catch { ok = false; }
+    hotkeyStatus[action] = ok ? 'ok' : 'busy';
+    if (!ok) log(`atalho "${action}" (${acc}) não foi registrado: outro programa já usa`);
+  }
+  send('hotkeys', hotkeyStatus);
+}
+// Executa na página como se fosse um clique: a janela flutuante (picture in
+// picture) do Chromium só abre a partir de um gesto do usuário.
+function runHotkey(action) {
+  if (!win || win.isDestroyed()) return;
+  win.webContents.executeJavaScript(`window.__telaHotkey && window.__telaHotkey(${JSON.stringify(action)})`, true).catch(() => {});
 }
 function saveConfig() {
   fs.mkdirSync(path.dirname(configPath()), { recursive: true });
@@ -255,7 +283,7 @@ function startBroadcast(opts, restart = false) {
   if (!app.isPackaged && process.env.TELA_PORT) args.push('-port', process.env.TELA_PORT); // só testes
   if (opts.kind === 'window') args.push('-hwnd', String(opts.hwnd));
   else args.push('-monitor', String(opts.monitorIndex ?? 0));
-  broadcastInfo = { title: opts.title, viewers: 0, starting: true };
+  broadcastInfo = { title: opts.title, viewers: 0, starting: true, res: opts.res ?? 1080, fps: opts.fps ?? 60 };
   send('broadcast', broadcastInfo);
   const child = runHelper(args, (ev) => {
     if (child !== broadcast) return;
@@ -313,7 +341,30 @@ ipcMain.handle('config:set', (_e, patch) => {
   saveConfig();
   if (peersChanged) startDiscover();
   if (patch.theme) applyThemeToWindow();
+  if (patch.hotkeys) registerGlobalHotkeys();
   return config;
+});
+ipcMain.handle('hotkeys:status', () => hotkeyStatus);
+// Enquanto a pessoa grava um atalho novo, os globais ficam desligados (senão o
+// Windows "engole" a combinação antes de a página ver).
+ipcMain.handle('hotkeys:pause', (_e, paused) => {
+  if (paused) globalShortcut.unregisterAll(); else registerGlobalHotkeys();
+  return true;
+});
+// Trocar resolução/FPS durante a transmissão, sem parar.
+ipcMain.handle('broadcast:quality', (_e, q) => {
+  const res = Number(q && q.res);
+  const fps = Number(q && q.fps);
+  if (!broadcast || ![0, 720, 1080, 1440, 2160].includes(res) || ![15, 30, 60].includes(fps)) return false;
+  broadcast.stdin.write(JSON.stringify({ cmd: 'quality', res, fps }) + '\n');
+  if (liveOpts) liveOpts = { ...liveOpts, res, fps }; // vale também se a transmissão reiniciar sozinha
+  config.res = res;
+  config.fps = fps;
+  saveConfig();
+  broadcastInfo = { ...broadcastInfo, res, fps, reduced: false, reason: '' };
+  send('broadcast', broadcastInfo);
+  log(`qualidade trocada durante a transmissão: ${res || 'fonte'}p ${fps} fps`);
+  return true;
 });
 ipcMain.handle('sources:list', () => listSources());
 ipcMain.handle('audio:apps', () => listAudioApps());
@@ -435,12 +486,14 @@ function devScreenshots() {
   win.webContents.once('did-finish-load', async () => {
     for (const s of steps) {
       if (s.js) {
-        try { const r = await win.webContents.executeJavaScript(s.js); if (r !== undefined) log('step', JSON.stringify(r)); }
+        try { const r = await win.webContents.executeJavaScript(s.js, !!s.gesture); if (r !== undefined) log('step', JSON.stringify(r)); }
         catch (e) { log('step erro', e.message); }
       }
       if (s.main === 'close') win.close(); // mesmo caminho do X da janela
       if (s.main === 'visible') log('step', JSON.stringify({ visivel: win.isVisible() }));
       if (s.main === 'show') showWindow();
+      if (s.main === 'hotkey') runHotkey(s.action); // mesmo caminho do atalho global
+      if (s.main === 'minimize') win.minimize();
       if (s.main === 'fakelive') { broadcastInfo = { title: 'Tela inteira', viewers: 2, live: true }; updateTray(); }
       if (s.main === 'fakestop') { broadcastInfo = null; updateTray(); }
       if (s.main === 'tray') log('step', JSON.stringify({ dica: lastTrayTip, menu: lastTrayLabels }));
@@ -461,6 +514,7 @@ app.whenReady().then(() => {
   useStableHelper();
   createWindow();
   createTray();
+  registerGlobalHotkeys();
   startDiscover();
   probeEncoder();
 });
@@ -472,6 +526,7 @@ app.on('window-all-closed', () => {
 });
 
 app.on('will-quit', () => {
+  globalShortcut.unregisterAll();
   stopBroadcast();
   stopDiscover();
   if (tray && !tray.isDestroyed()) tray.destroy();

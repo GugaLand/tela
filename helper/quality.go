@@ -201,6 +201,22 @@ func (q *QualityCtl) set(level int, reason string, now time.Time) {
 	}
 }
 
+// SetLadder troca a escada inteira (quem transmite escolheu outra resolução/FPS
+// durante a transmissão) e volta ao degrau 0 dela, sem aviso de redução.
+func (q *QualityCtl) SetLadder(l []Rung) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	now := time.Now()
+	q.ladder = l
+	q.level = 0
+	q.reason = ""
+	q.overload = 0
+	q.lastLag = 0
+	q.cleanFrom = now
+	q.lastDown = now // dá alguns segundos antes de qualquer redução automática
+	q.upWait = 20 * time.Second
+}
+
 // ViewersLeft é chamado quando não sobra ninguém assistindo. Se a qualidade
 // tinha caído só por causa da rede de um espectador, quem chegar depois começa
 // de novo na qualidade escolhida.

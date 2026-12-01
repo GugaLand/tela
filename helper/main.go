@@ -3,13 +3,13 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
 	"flag"
 	"fmt"
-	"io"
 	"log"
 	"os"
 	"os/signal"
@@ -130,7 +130,7 @@ func main() {
 	case "discover":
 		peers := fs.String("peers", "", "IPs extras separados por vírgula (digitados à mão)")
 		fs.Parse(args)
-		ctx := mainContext(*watchStdin)
+		ctx := mainContext(*watchStdin, nil)
 		zt := zerotierOrDie(*ipFlag)
 		var extra []string
 		if *peers != "" {
@@ -147,11 +147,20 @@ func main() {
 	}
 }
 
-func mainContext(watchStdin bool) context.Context {
+// mainContext termina com Ctrl+C ou, com watchStdin, quando o app fecha o stdin.
+// onLine (opcional) recebe cada linha do stdin: é por ali que o app manda
+// comandos durante a transmissão (por exemplo, trocar a qualidade).
+func mainContext(watchStdin bool, onLine func(string)) context.Context {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
 	if watchStdin {
 		go func() {
-			io.Copy(io.Discard, os.Stdin)
+			sc := bufio.NewScanner(os.Stdin)
+			for sc.Scan() {
+				if onLine != nil {
+					line := sc.Text()
+					safe("comando do app", func() { onLine(line) })
+				}
+			}
 			cancel()
 		}()
 	}
@@ -336,7 +345,32 @@ func serve(fs *flag.FlagSet, args []string, port *int, ipFlag *string, watchStdi
 		actl.setViewers(total)
 	}
 
-	ctx := mainContext(*watchStdin)
+	// Comandos do app durante a transmissão (uma linha JSON por comando):
+	//   {"cmd":"quality","res":720,"fps":30}  troca resolução/FPS sem parar
+	ctx := mainContext(*watchStdin, func(line string) {
+		var c struct {
+			Cmd string `json:"cmd"`
+			Res int    `json:"res"`
+			FPS int    `json:"fps"`
+		}
+		line = strings.TrimSpace(strings.TrimPrefix(line, "\ufeff")) // tolera BOM e \r
+		if json.Unmarshal([]byte(line), &c) != nil {
+			log.Printf("comando do app inválido: %q", line)
+			return
+		}
+		switch c.Cmd {
+		case "quality":
+			if c.FPS != 15 && c.FPS != 30 && c.FPS != 60 {
+				c.FPS = ctl.Params().FPS
+			}
+			nl := buildLadder(src.NativeW, src.NativeH, c.Res, c.FPS)
+			q.SetLadder(nl)
+			ctl.reconfigure(nl[0]) // troca sem piscar (o ffmpeg novo assume no 1º keyframe)
+			log.Printf("qualidade escolhida durante a transmissão: %s", nl[0])
+			emitQuality(nl[0], 0, "")
+			emit("settings", map[string]any{"res": c.Res, "fps": c.FPS, "width": nl[0].Width, "height": nl[0].Height})
+		}
+	})
 	if err := b.serveHTTP(ctx, zt, *port, nil); err != nil {
 		emit("error", map[string]any{"code": "network", "detail": err.Error()})
 		log.Fatal(err)

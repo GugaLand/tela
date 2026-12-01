@@ -29,7 +29,10 @@ function el(tag, cls, text) {
 }
 function show(id) { $('#' + id).hidden = false; }
 function hide(id) { $('#' + id).hidden = true; }
-$$('[data-close]').forEach((b) => b.addEventListener('click', () => hide(b.dataset.close)));
+$$('[data-close]').forEach((b) => b.addEventListener('click', () => {
+  hide(b.dataset.close);
+  if (b.dataset.close === 'settings' && typeof hkCapture !== 'undefined' && hkCapture) stopCapture();
+}));
 
 // ---------- nome ----------
 function renderMe() {
@@ -233,6 +236,26 @@ async function goLive() {
 $('#btn-go').addEventListener('click', openPicker);
 $('#btn-golive').addEventListener('click', goLive);
 $('#btn-stop').addEventListener('click', () => window.tela.stopBroadcast());
+
+// ---------- Qualidade durante a transmissão (sem parar) ----------
+const lq = { res: 1080, fps: 60 };
+function renderLq() {
+  $$('#lq-res button').forEach((b) => b.classList.toggle('on', Number(b.dataset.v) === lq.res));
+  $$('#lq-fps button').forEach((b) => b.classList.toggle('on', Number(b.dataset.v) === lq.fps));
+}
+$$('#lq-res button').forEach((b) => b.addEventListener('click', () => { lq.res = Number(b.dataset.v); renderLq(); }));
+$$('#lq-fps button').forEach((b) => b.addEventListener('click', () => { lq.fps = Number(b.dataset.v); renderLq(); }));
+$('#btn-live-quality').addEventListener('click', () => {
+  const b = state.broadcast || {};
+  lq.res = b.res ?? state.config.res ?? 1080;
+  lq.fps = b.fps ?? state.config.fps ?? 60;
+  renderLq();
+  show('live-quality');
+});
+$('#btn-lq-apply').addEventListener('click', async () => {
+  hide('live-quality');
+  await window.tela.setLiveQuality({ res: lq.res, fps: lq.fps });
+});
 
 // ---------- Minha transmissão ----------
 const ERRORS = {
@@ -461,10 +484,12 @@ function removeSession(s) {
     hide('watch');
     $('#add-menu').hidden = true;
     window.tela.setFullscreen(false);
+    if (document.pictureInPictureElement) document.exitPictureInPicture().catch(() => {});
     return;
   }
   layout();
   applyVolume();
+  syncPip();
 }
 
 function stopWatching() {
@@ -477,6 +502,7 @@ function selectAudio(s) {
   audioId = s.entry.id;
   layout();
   applyVolume();
+  syncPip();
 }
 
 // Grade: 1 = tela toda, 2 = lado a lado, 3–4 = 2×2, e assim por diante.
@@ -548,7 +574,7 @@ function connect(s, ipIndex) {
   pc.ontrack = (e) => {
     // Vídeo e áudio chegam em "streams" separados: a imagem não espera o som.
     try { e.receiver.jitterBufferTarget = 0; } catch {}
-    if (e.track.kind === 'video') s.video.srcObject = new MediaStream([e.track]);
+    if (e.track.kind === 'video') { s.video.srcObject = new MediaStream([e.track]); syncPip(); }
     else s.audio.srcObject = new MediaStream([e.track]);
   };
   pc.onconnectionstatechange = () => {
@@ -675,6 +701,7 @@ async function toggleFullscreen() {
 $('#btn-fullscreen').addEventListener('click', toggleFullscreen);
 window.tela.onFullscreen((on) => document.body.classList.toggle('fullscreen', on));
 document.addEventListener('keydown', (e) => {
+  if (hkCapture) return; // gravando um atalho novo nas Configurações
   const typing = document.activeElement && ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName);
   if (e.key === 'Escape') {
     if (!$('#add-menu').hidden) $('#add-menu').hidden = true;
@@ -683,9 +710,234 @@ document.addEventListener('keydown', (e) => {
     else $$('.modal-back').forEach((m) => { m.hidden = true; });
   }
   if (typing || !isWatching()) return;
-  if (e.key === 'f' || e.key === 'F') toggleFullscreen();
-  if (e.key === 'm' || e.key === 'M') $('#btn-mute').click();
+  const hk = (state.config && state.config.hotkeys) || {};
+  if (matchesAccel(e, hk.fullscreen)) { e.preventDefault(); toggleFullscreen(); }
+  else if (matchesAccel(e, hk.mute)) { e.preventDefault(); $('#btn-mute').click(); }
 });
+
+// ---------- Janela flutuante (picture in picture) ----------
+// Um vídeo "fonte" fica escondido na página e vai para a janela flutuante do
+// Chromium (sempre por cima, dá para arrastar e redimensionar). Trocar de
+// transmissão só troca o que esse vídeo mostra: a janela continua aberta.
+const pip = { video: el('video'), canvas: el('canvas'), stream: null, active: false, labelUntil: 0, labelTimer: null };
+pip.video.className = 'pip-source';
+pip.video.muted = true;
+pip.video.playsInline = true;
+pip.canvas.width = 640;
+pip.canvas.height = 360;
+document.body.append(pip.video);
+pip.video.addEventListener('enterpictureinpicture', () => { pip.active = true; });
+pip.video.addEventListener('leavepictureinpicture', () => { pip.active = false; pip.video.srcObject = null; });
+
+// Quadro de aviso dentro da janela flutuante ("Assistindo: Beltrano").
+function pipCard(text) {
+  const g = pip.canvas.getContext('2d');
+  g.fillStyle = '#0d0d12';
+  g.fillRect(0, 0, 640, 360);
+  g.fillStyle = '#ffffff';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.font = '600 34px "Segoe UI", sans-serif';
+  g.fillText(text, 320, 180, 600);
+  if (!pip.stream) pip.stream = pip.canvas.captureStream(10);
+  if (pip.video.srcObject !== pip.stream) pip.video.srcObject = pip.stream;
+}
+
+function pipTarget() {
+  return sessions.find((s) => s.entry.id === audioId) || sessions.find((s) => !s.entry.isSelf) || sessions[0] || null;
+}
+
+function syncPip() {
+  if (!pip.active) return;
+  const s = pipTarget();
+  const stream = s && s.video.srcObject;
+  if (Date.now() < pip.labelUntil) return; // mostrando o aviso de troca
+  if (stream) {
+    if (pip.video.srcObject !== stream) pip.video.srcObject = stream;
+  } else {
+    pipCard(s ? `Conectando a ${s.entry.isSelf ? 'você' : s.entry.name}…` : 'Ninguém ao vivo agora');
+  }
+  pip.video.play().catch(() => {});
+}
+
+function showPipLabel(text) {
+  if (!pip.active) return;
+  pip.labelUntil = Date.now() + 1200;
+  pipCard(text);
+  pip.video.play().catch(() => {});
+  clearTimeout(pip.labelTimer);
+  pip.labelTimer = setTimeout(() => { pip.labelUntil = 0; syncPip(); }, 1250);
+}
+
+function liveOthers() {
+  return state.live.filter((a) => !a.self && !a.isSelf);
+}
+
+async function togglePip() {
+  if (document.pictureInPictureElement) {
+    await document.exitPictureInPicture().catch(() => {});
+    return;
+  }
+  if (!isWatching()) {
+    const first = liveOthers()[0];
+    if (!first) return;
+    watch(first);
+  }
+  const s = pipTarget();
+  // abre na hora (com um aviso) e troca para o vídeo assim que ele chegar
+  if (s && s.video.srcObject) pip.video.srcObject = s.video.srcObject;
+  else pipCard(s ? `Conectando a ${s.entry.name}…` : 'Ninguém ao vivo agora');
+  try {
+    await pip.video.play();
+    await pip.video.requestPictureInPicture();
+    pip.active = true;
+    syncPip();
+  } catch (err) {
+    window.tela.log('janela flutuante não abriu: ' + err.message);
+  }
+}
+$('#btn-pip').addEventListener('click', togglePip);
+
+// Próxima/anterior: troca de quem você está assistindo, sem sair do jogo.
+function switchStream(dir) {
+  const list = liveOthers();
+  if (!list.length) { showPipLabel('Ninguém ao vivo agora'); return; }
+  const cur = pipTarget();
+  const idx = cur ? list.findIndex((a) => a.id === cur.entry.id) : -1;
+  const next = list[idx < 0 ? (dir > 0 ? 0 : list.length - 1) : (idx + dir + list.length) % list.length];
+  if (cur && next.id === cur.entry.id) { showPipLabel(`Assistindo: ${next.name}`); return; }
+  const already = sessions.find((s) => s.entry.id === next.id);
+  if (already) {
+    audioId = next.id;
+    layout();
+    applyVolume();
+  } else if (!isWatching()) {
+    watch(next);
+  } else {
+    addSession(next);
+    audioId = next.id;
+    if (cur && !cur.entry.isSelf) removeSession(cur); // troca: sai o anterior, entra o novo
+    layout();
+    applyVolume();
+  }
+  showPipLabel(`Assistindo: ${next.name}`);
+}
+
+// Chamado pelo processo principal quando um atalho global é apertado.
+window.__telaHotkey = async (action) => {
+  if (action === 'pip') return togglePip();
+  if (action === 'next' || action === 'prev') {
+    switchStream(action === 'next' ? 1 : -1);
+    // com o Tela fora de foco (jogando), abre a janela flutuante sozinho
+    if (!pip.active && !document.hasFocus()) await togglePip();
+  }
+};
+
+// ---------- Atalhos: formato, comparação e gravação ----------
+const KEY_NAMES = {
+  ArrowRight: 'Right', ArrowLeft: 'Left', ArrowUp: 'Up', ArrowDown: 'Down', Space: 'Space', Enter: 'Enter',
+  Home: 'Home', End: 'End', PageUp: 'PageUp', PageDown: 'PageDown', Insert: 'Insert', Backquote: '`',
+  Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', Backslash: '\\', Semicolon: ';', Quote: "'",
+  Comma: ',', Period: '.', Slash: '/', NumpadAdd: 'numadd', NumpadSubtract: 'numsub', NumpadMultiply: 'nummult',
+  NumpadDivide: 'numdiv', NumpadDecimal: 'numdec',
+};
+function keyName(code) {
+  if (/^Key[A-Z]$/.test(code)) return code.slice(3);
+  if (/^Digit\d$/.test(code)) return code.slice(5);
+  if (/^F([1-9]|1\d|2[0-4])$/.test(code)) return code;
+  if (/^Numpad\d$/.test(code)) return 'num' + code.slice(6);
+  return KEY_NAMES[code] || null;
+}
+function eventToAccel(e) {
+  const key = keyName(e.code);
+  if (!key) return null; // só modificadores, ou tecla não suportada
+  const mods = [];
+  if (e.ctrlKey) mods.push('Ctrl');
+  if (e.altKey) mods.push('Alt');
+  if (e.shiftKey) mods.push('Shift');
+  if (e.metaKey) mods.push('Super');
+  return [...mods, key].join('+');
+}
+function matchesAccel(e, acc) {
+  if (!acc) return false;
+  const got = eventToAccel(e);
+  return !!got && got.toLowerCase() === acc.toLowerCase();
+}
+const PRETTY = { Right: '→', Left: '←', Up: '↑', Down: '↓', Space: 'Espaço' };
+function prettyAccel(acc) {
+  if (!acc) return 'Desligado';
+  return acc.split('+').map((p) => PRETTY[p] || p).join(' + ');
+}
+const HK_LABELS = { fullscreen: 'Tela cheia', mute: 'Silenciar', pip: 'Janela flutuante', next: 'Próxima transmissão', prev: 'Transmissão anterior' };
+const HK_GLOBAL = ['pip', 'next', 'prev'];
+const HK_DEFAULT = { fullscreen: 'F', mute: 'M', pip: 'Ctrl+Alt+P', next: 'Ctrl+Alt+Right', prev: 'Ctrl+Alt+Left' };
+let hkCapture = null; // ação sendo gravada
+let hkStatus = {};
+
+function hkMessage(text) {
+  $('#hk-msg').hidden = !text;
+  $('#hk-msg').textContent = text || '';
+}
+function renderHotkeys() {
+  const hk = state.config.hotkeys || HK_DEFAULT;
+  $$('.hk').forEach((b) => {
+    const a = b.dataset.hk;
+    b.classList.toggle('capturing', hkCapture === a);
+    b.classList.toggle('off', !hk[a] && hkCapture !== a);
+    b.classList.toggle('busy', hkStatus[a] === 'busy' && hkCapture !== a);
+    b.textContent = hkCapture === a ? 'Aperte as teclas…' : prettyAccel(hk[a]);
+    b.title = hkStatus[a] === 'busy' ? 'Outro programa já usa esse atalho: escolha outro' : '';
+  });
+  $('#btn-fullscreen').title = `Tela cheia${hk.fullscreen ? ` (${prettyAccel(hk.fullscreen)})` : ''}`;
+  $('#btn-mute').title = `Silenciar${hk.mute ? ` (${prettyAccel(hk.mute)})` : ''}`;
+  $('#btn-pip').title = `Janela flutuante${hk.pip ? ` (${prettyAccel(hk.pip)})` : ''}`;
+  const busy = Object.keys(hkStatus).filter((a) => hkStatus[a] === 'busy');
+  if (!hkCapture && busy.length) hkMessage(`Outro programa já usa o atalho de "${HK_LABELS[busy[0]]}". Escolha outro.`);
+}
+async function stopCapture() {
+  hkCapture = null;
+  await window.tela.pauseHotkeys(false);
+  renderHotkeys();
+}
+async function saveHotkey(action, acc) {
+  const hk = { ...(state.config.hotkeys || HK_DEFAULT), [action]: acc };
+  state.config = await window.tela.setConfig({ hotkeys: hk });
+  await stopCapture();
+  hkStatus = await window.tela.hotkeyStatus();
+  renderHotkeys();
+}
+$$('.hk').forEach((b) => b.addEventListener('click', async () => {
+  hkMessage('');
+  hkCapture = b.dataset.hk;
+  await window.tela.pauseHotkeys(true);
+  renderHotkeys();
+}));
+document.addEventListener('keydown', async (e) => {
+  if (!hkCapture) return;
+  e.preventDefault();
+  e.stopPropagation();
+  const action = hkCapture;
+  if (e.key === 'Escape') { await stopCapture(); return; }
+  if (e.key === 'Delete' || e.key === 'Backspace') { await saveHotkey(action, ''); return; }
+  const acc = eventToAccel(e);
+  if (!acc) return; // ainda só apertou Ctrl/Alt/Shift: espera a tecla
+  const global = HK_GLOBAL.includes(action);
+  if (global && !/(^|\+)(Ctrl|Alt|Super)\+/.test(acc) && !/^F\d+$/.test(acc)) {
+    hkMessage('Esse atalho funciona dentro do jogo, então precisa de Ctrl ou Alt junto (ex.: Ctrl + Alt + P) ou de uma tecla F.');
+    return;
+  }
+  const hk = state.config.hotkeys || HK_DEFAULT;
+  const clash = Object.keys(hk).find((a) => a !== action && hk[a] && hk[a].toLowerCase() === acc.toLowerCase());
+  if (clash) { hkMessage(`Esse atalho já está em "${HK_LABELS[clash]}".`); return; }
+  await saveHotkey(action, acc);
+}, true);
+$('#hk-reset').addEventListener('click', async () => {
+  state.config = await window.tela.setConfig({ hotkeys: { ...HK_DEFAULT } });
+  hkStatus = await window.tela.hotkeyStatus();
+  hkMessage('');
+  renderHotkeys();
+});
+window.tela.onHotkeys((st) => { hkStatus = st || {}; if (state.config) renderHotkeys(); });
 
 // A cada 10 s, registra no log como cada transmissão está chegando
 // (para diagnosticar problemas de rede com amigos).
@@ -759,6 +1011,8 @@ document.addEventListener('visibilitychange', updateSceneAnimation);
 window.tela.onBroadcast(() => setTimeout(updateSceneAnimation, 0));
 // ---------- Configurações ----------
 function openSettings() {
+  hkMessage('');
+  renderHotkeys();
   $('#set-name').value = state.config.name;
   $('#set-tray').checked = state.config.closeToTray !== false;
   applyTheme(state.config.theme);
@@ -785,6 +1039,8 @@ $('#btn-save-settings').addEventListener('click', async () => {
   state.config = await window.tela.getConfig();
   applyTheme(state.config.theme);
   updateSceneAnimation();
+  hkStatus = await window.tela.hotkeyStatus();
+  renderHotkeys();
   renderMe();
   renderLive();
   state.broadcast = await window.tela.getBroadcast();
