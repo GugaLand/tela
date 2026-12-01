@@ -26,6 +26,17 @@ if (devSecondInstance) {
 }
 app.on('second-instance', () => showWindow());
 
+// "Decodificar o vídeo pelo processador" (Configurações): em alguns PCs o
+// decodificador da placa de vídeo não aceita a transmissão de certos amigos e
+// pede imagem nova sem parar. O Chromium só lê essa opção ao abrir, então ela é
+// lida aqui, antes de tudo, e mudar exige reabrir o Tela.
+let softwareDecode = false;
+try {
+  const c = JSON.parse(fs.readFileSync(path.join(app.getPath('userData'), 'config.json'), 'utf8').replace(/^﻿/, ''));
+  softwareDecode = c.softwareDecode === true;
+} catch {}
+if (softwareDecode) app.commandLine.appendSwitch('disable-accelerated-video-decode');
+
 function showWindow() {
   if (!win || win.isDestroyed()) return;
   if (win.isMinimized()) win.restore();
@@ -378,6 +389,14 @@ ipcMain.handle('config:set', (_e, patch) => {
   return config;
 });
 ipcMain.handle('hotkeys:status', () => hotkeyStatus);
+// Reabrir o Tela (para valer uma opção que o Chromium só lê ao abrir).
+ipcMain.handle('app:relaunch', () => {
+  log('reabrindo o Tela a pedido (configuração nova)');
+  stopBroadcast();
+  app.relaunch();
+  setTimeout(() => app.exit(0), 300);
+  return true;
+});
 // Enquanto a pessoa grava um atalho novo, os globais ficam desligados (senão o
 // Windows "engole" a combinação antes de a página ver).
 ipcMain.handle('hotkeys:pause', (_e, paused) => {
@@ -414,9 +433,24 @@ ipcMain.handle('logs:report', () => {
   const read = (f) => { try { return fs.readFileSync(f, 'utf8').split('\n').filter(Boolean); } catch { return []; } };
   let lines = read(logFile());
   if (lines.length < 3000) lines = read(path.join(app.getPath('logs'), 'tela-antigo.log')).concat(lines);
-  lines = lines.slice(-3000);
+  // Linhas iguais seguidas (ex.: o mesmo erro a cada 4 s por horas) viram uma só.
+  const collapse = (ls) => {
+    const out = [];
+    let last = null, n = 0, lastLine = '';
+    const flush = () => { if (n > 1) out.push(`    … repetido mais ${n - 1} vez(es), até ${lastLine.slice(1, 24)}`); };
+    for (const l of ls) {
+      const body = l.replace(/^\[[^\]]*\]\s*/, '').replace(/\d{2}:\d{2}:\d{2}\.\d+ /, '');
+      if (body === last) { n++; lastLine = l; continue; }
+      flush();
+      out.push(l);
+      last = body; n = 1; lastLine = l;
+    }
+    flush();
+    return out;
+  };
+  lines = collapse(lines).slice(-3000);
   // Os resumos e erros do registro inteiro vêm primeiro (são o mais útil).
-  const key = lines.filter((l) => /RESUMO|ATENÇÃO|erro|=====/.test(l));
+  const key = lines.filter((l) => /RESUMO|ATENÇÃO|erro|=====|sem parar|segurando o vídeo|ping voltou/.test(l));
   const head = [
     `Relatório do Tela ${app.getVersion()} — ${new Date().toLocaleString('pt-BR')}`,
     `Windows ${os.release()} · ${os.cpus()[0] ? os.cpus()[0].model.trim() : '?'} (${os.cpus().length} núcleos) · ${Math.round(os.totalmem() / 2 ** 30)} GB`,
@@ -579,7 +613,7 @@ app.whenReady().then(() => {
     // Se "decodificar vídeo" não estiver na placa, assistir pesa no processador
     // (e pode gerar pedidos de keyframe sem parar).
     const st = app.getGPUFeatureStatus();
-    log(`aceleração: decodificar vídeo ${st.video_decode}, codificar vídeo ${st.video_encode}, gpu ${st.gpu_compositing}`);
+    log(`aceleração: decodificar vídeo ${st.video_decode}${softwareDecode ? ' (desligado nas Configurações: decodificando pelo processador)' : ''}, codificar vídeo ${st.video_encode}, gpu ${st.gpu_compositing}`);
   }).catch(() => {});
   screen.getAllDisplays().forEach((d, i) => log(`monitor ${i}: ${d.size.width}x${d.size.height} escala ${d.scaleFactor}`));
   loadConfig();

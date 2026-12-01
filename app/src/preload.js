@@ -26,6 +26,7 @@ contextBridge.exposeInMainWorld('tela', {
   openLogs: () => ipcRenderer.invoke('logs:open'),
   copyReport: () => ipcRenderer.invoke('logs:report'),
   diagState: (st) => ipcRenderer.send('diag:state', st),
+  relaunch: () => ipcRenderer.invoke('app:relaunch'),
   log: (msg) => ipcRenderer.send('log', String(msg).slice(0, 800)),
   onLive: on('live'),
   onNetwork: on('network'),

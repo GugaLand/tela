@@ -1,7 +1,7 @@
 {
   "name": "tela",
   "productName": "Tela",
-  "version": "1.4.3",
+  "version": "1.4.4",
   "description": "Compartilhamento de tela pela rede ZeroTier",
   "main": "src/main.js",
   "private": true,

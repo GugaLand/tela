@@ -577,7 +577,8 @@ function connect(s, ipIndex) {
 
   pc.ontrack = (e) => {
     // Vídeo e áudio chegam em "streams" separados: a imagem não espera o som.
-    try { e.receiver.jitterBufferTarget = 0; } catch {}
+    // Mínimo possível (ou o que o ping alto pediu, se reconectou nessa situação).
+    try { e.receiver.jitterBufferTarget = s.jbTarget || 0; } catch {}
     if (e.track.kind === 'video') { s.video.srcObject = new MediaStream([e.track]); syncPip(); }
     else s.audio.srcObject = new MediaStream([e.track]);
   };
@@ -974,6 +975,36 @@ window.addEventListener('beforeunload', () => sessions.forEach(logSummary));
 // Avisa o processo principal se está assistindo (ele registra a carga do PC).
 setInterval(() => window.tela.diagState({ watching: sessions.length, pip: pip.active }), 5000);
 
+// Ping alto: quando o ZeroTier deixa de ligar os dois PCs direto e passa pelo
+// servidor dele, o ping pula de poucos ms para ~120 ou ~240 ms. Um pacote que
+// precisa ser reenviado leva um ping inteiro para chegar; com o buffer mínimo o
+// quadro já foi descartado, a imagem trava e pede imagem nova. Enquanto o ping
+// estiver alto, o vídeo (e o som, para não perder a sincronia) espera um pouco
+// mais — troca travadas por um atraso pequeno. Volta ao mínimo quando o ping cai.
+const HIGH_RTT = 0.15, LOW_RTT = 0.08;
+setInterval(async () => {
+  for (const s of sessions) {
+    if (!s.pc || s.pc.connectionState !== 'connected') continue;
+    let st;
+    try { st = await s.pc.getStats(); } catch { continue; }
+    let rtt = null, pairId = null;
+    st.forEach((r) => { if (r.type === 'transport' && r.selectedCandidatePairId) pairId = r.selectedCandidatePairId; });
+    st.forEach((r) => { if (r.type === 'candidate-pair' && r.id === pairId) rtt = r.currentRoundTripTime; });
+    if (rtt == null) continue;
+    let target = s.jbTarget || 0;
+    if (rtt >= HIGH_RTT) target = Math.min(500, Math.round(rtt * 1000 + 60));
+    else if (rtt < LOW_RTT) target = 0;
+    // Só mexe se mudou bastante (o ping oscila alguns ms o tempo todo).
+    if (Math.abs(target - (s.jbTarget || 0)) < 40) continue;
+    const before = s.jbTarget || 0;
+    s.jbTarget = target;
+    for (const r of s.pc.getReceivers()) { try { r.jitterBufferTarget = target; } catch {} }
+    window.tela.log(target
+      ? `${s.entry.name}: ping ${Math.round(rtt * 1000)} ms (o ZeroTier deve estar passando pelo servidor dele, não direto): segurando o vídeo ${target} ms para não travar`
+      : `${s.entry.name}: ping voltou a ${Math.round(rtt * 1000)} ms: buffer de volta ao mínimo (era ${before} ms)`);
+  }
+}, 3000);
+
 // A cada 10 s, registra no log como cada transmissão está chegando
 // (para diagnosticar problemas de rede com amigos).
 setInterval(async () => {
@@ -988,7 +1019,8 @@ setInterval(async () => {
     });
     st.forEach((r) => { if (r.type === 'candidate-pair' && r.id === pairId) rtt = r.currentRoundTripTime; });
     if (!v) continue;
-    const prev = s.diag || {};
+    // Reconectou: os contadores recomeçam do zero (senão saem números negativos).
+    const prev = s.diag && s.diag.pc === s.pc ? s.diag : {};
     const secs = prev.t ? (v.timestamp - prev.t) / 1000 : null;
     const d = (k) => (v[k] ?? 0) - (prev[k] ?? 0);
     if (secs) {
@@ -1021,7 +1053,7 @@ setInterval(async () => {
       part.lost += d('packetsLost');
       part.dropped += d('framesDropped');
     }
-    s.diag = { t: v.timestamp, framesDecoded: v.framesDecoded, bytesReceived: v.bytesReceived, packetsLost: v.packetsLost,
+    s.diag = { pc: s.pc, t: v.timestamp, framesDecoded: v.framesDecoded, bytesReceived: v.bytesReceived, packetsLost: v.packetsLost,
       nackCount: v.nackCount, pliCount: v.pliCount, framesDropped: v.framesDropped, freezeCount: v.freezeCount,
       totalFreezesDuration: v.totalFreezesDuration, jitterBufferDelay: v.jitterBufferDelay,
       jitterBufferEmittedCount: v.jitterBufferEmittedCount, totalDecodeTime: v.totalDecodeTime,
@@ -1075,6 +1107,9 @@ function openSettings() {
   $('#set-tray').checked = state.config.closeToTray !== false;
   applyTheme(state.config.theme);
   $('#set-peers').value = (state.config.peers || []).join('\n');
+  if (swDecodeAtStart === null) swDecodeAtStart = state.config.softwareDecode === true;
+  $('#set-swdecode').checked = state.config.softwareDecode === true;
+  $('#swdecode-msg').hidden = $('#set-swdecode').checked === swDecodeAtStart;
   show('settings');
   $('#set-name').focus();
 }
@@ -1093,6 +1128,15 @@ $$('.btn-report').forEach((b) => {
 $('#set-tray').addEventListener('change', async () => {
   state.config = await window.tela.setConfig({ closeToTray: $('#set-tray').checked });
 });
+// Decodificar pelo processador: o Chromium só lê isso ao abrir.
+let swDecodeAtStart = null;
+$('#set-swdecode').addEventListener('change', async () => {
+  const on = $('#set-swdecode').checked;
+  state.config = await window.tela.setConfig({ softwareDecode: on });
+  window.tela.log(`configuração: decodificar pelo processador ${on ? 'ligado' : 'desligado'} (vale ao reabrir)`);
+  $('#swdecode-msg').hidden = on === swDecodeAtStart;
+});
+$('#btn-relaunch').addEventListener('click', () => window.tela.relaunch());
 $('#btn-save-settings').addEventListener('click', async () => {
   const name = $('#set-name').value.trim() || state.config.name;
   const peers = $('#set-peers').value.split(/[\s,;]+/).map((s) => s.trim()).filter((s) => /^\d{1,3}(\.\d{1,3}){3}$/.test(s));
