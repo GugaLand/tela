@@ -40,6 +40,8 @@ type Broadcaster struct {
 	// Chamado quando entra/sai alguém. total inclui a prévia de quem transmite
 	// (liga o encoder); public é só quem está assistindo de verdade.
 	onViewerCount func(total, public int)
+	// Chamado quando um espectador de verdade pede keyframe (perdeu a imagem).
+	onKeyframeRequest func()
 
 	pliCount atomic.Int64
 	info     func() any
@@ -375,10 +377,13 @@ func (b *Broadcaster) readRTCP(v *viewer, s *webrtc.RTPSender) {
 		for _, p := range pkts {
 			switch p := p.(type) {
 			case *rtcp.PictureLossIndication, *rtcp.FullIntraRequest:
-				// O encoder roda num processo ffmpeg separado, então não dá para
-				// forçar um keyframe na hora: ele vem no próximo intervalo (≤2 s).
-				// Perdas pontuais são recuperadas por NACK, só para quem perdeu.
+				// Espectador perdeu a imagem: pede um keyframe na hora (ver
+				// encoderCtl.RequestKeyframe). A prévia de quem transmite não pede —
+				// um engasgo no PC dele não deve forçar um quadro pesado para todos.
 				b.pliCount.Add(1)
+				if !v.preview && b.onKeyframeRequest != nil {
+					b.onKeyframeRequest()
+				}
 			case *rtcp.ReceiverReport:
 				for _, r := range p.Reports {
 					if videoSSRC == 0 || webrtc.SSRC(r.SSRC) == videoSSRC {

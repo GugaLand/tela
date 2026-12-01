@@ -269,6 +269,7 @@ func serve(fs *flag.FlagSet, args []string, port *int, ipFlag *string, watchStdi
 	ladder := buildLadder(src.NativeW, src.NativeH, *res, *fps)
 	ctl := newEncoderCtl(ff, spec, params, b)
 	b.SetVideoBitrate(params.BitrateKbps)
+	b.onKeyframeRequest = ctl.RequestKeyframe
 	announce := func() Announcement {
 		p := ctl.Params()
 		return Announcement{ID: id, Name: *name, Title: *title, Port: *port,

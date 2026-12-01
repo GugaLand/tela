@@ -13,12 +13,13 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
+	"github.com/pion/rtcp"
 	"github.com/pion/rtp"
 	"github.com/pion/rtp/codecs"
 	"github.com/pion/webrtc/v4"
 )
 
-var freezeAfter time.Duration
+var freezeAfter, pliEvery time.Duration
 
 type result struct {
 	id         int
@@ -29,6 +30,7 @@ type result struct {
 	lost       int64
 	maxGap     time.Duration
 	audioPkts  int64
+	pliWaits   []time.Duration
 	audioBytes int64
 	sizes      map[string]int
 	err        error
@@ -39,8 +41,10 @@ func main() {
 	n := flag.Int("n", 1, "número de espectadores simultâneos")
 	dur := flag.Duration("t", 10*time.Second, "duração")
 	freeze := flag.Duration("freeze", 0, "espectador 1 para de ler o vídeo depois desse tempo (simula PC/rede travada)")
+	pli := flag.Duration("pli", 0, "espectador 1 pede keyframe (PLI) a cada intervalo e mede quanto demora")
 	flag.Parse()
 	freezeAfter = *freeze
+	pliEvery = *pli
 	if *url == "" {
 		log.Fatal("informe -url ws://<IP-ZeroTier>:47800/ws")
 	}
@@ -62,6 +66,17 @@ func main() {
 		fmt.Printf("espectador %d: 1º quadro em %v | %d quadros (%.1f fps) | %.2f Mbps | %d keyframes | %d pacotes perdidos | maior intervalo entre quadros %v\n",
 			r.id, r.firstFrame.Round(time.Millisecond), r.frames, float64(r.frames)/secs,
 			float64(r.bytes)*8/secs/1e6, r.keyframes, r.lost, r.maxGap.Round(time.Millisecond))
+		if len(r.pliWaits) > 0 {
+			var max, sum time.Duration
+			for _, w := range r.pliWaits {
+				sum += w
+				if w > max {
+					max = w
+				}
+			}
+			fmt.Printf("   keyframe pedido %d vezes: chegou em média em %v (pior caso %v)\n", len(r.pliWaits),
+				(sum / time.Duration(len(r.pliWaits))).Round(time.Millisecond), max.Round(time.Millisecond))
+		}
 		if r.audioPkts > 0 {
 			fmt.Printf("   áudio: %d pacotes (%.0f/s), %.0f kbps\n", r.audioPkts, float64(r.audioPkts)/secs, float64(r.audioBytes)*8/secs/1000)
 		}
@@ -82,8 +97,21 @@ func run(url string, dur time.Duration, res *result) error {
 
 	start := time.Now()
 	var gotFirst atomic.Bool
+	var pliAt atomic.Int64 // momento do último PLI ainda sem keyframe (unix nano)
 	pc.OnTrack(func(t *webrtc.TrackRemote, _ *webrtc.RTPReceiver) {
 		log.Printf("[%d] track %s %s", res.id, t.Kind(), t.Codec().SDPFmtpLine)
+		if res.id == 1 && pliEvery > 0 && t.Kind() == webrtc.RTPCodecTypeVideo {
+			go func() {
+				time.Sleep(3 * time.Second)
+				for {
+					if pliAt.Load() == 0 {
+						pliAt.Store(time.Now().UnixNano())
+						pc.WriteRTCP([]rtcp.Packet{&rtcp.PictureLossIndication{MediaSSRC: uint32(t.SSRC())}})
+					}
+					time.Sleep(pliEvery)
+				}
+			}()
+		}
 		var lastFrame time.Time
 		var lastSeq uint16
 		var haveSeq bool
@@ -120,6 +148,9 @@ func run(url string, dur time.Duration, res *result) error {
 			if t.Kind() == webrtc.RTPCodecTypeVideo {
 				if isKeyframe(pkt.Payload) {
 					atomic.AddInt64(&res.keyframes, 1)
+					if at := pliAt.Swap(0); at != 0 {
+						res.pliWaits = append(res.pliWaits, time.Since(time.Unix(0, at)))
+					}
 				}
 				if pkt.Marker {
 					if gotFirst.CompareAndSwap(false, true) {

@@ -746,6 +746,17 @@ $$('.theme-opt').forEach((b) => b.addEventListener('click', async () => {
   state.config = await window.tela.setConfig({ theme: b.dataset.theme });
 }));
 
+// Cenários animados só se mexem quando você está olhando o Tela: pausam com a
+// janela fora de foco (jogando, no Discord...) ou enquanto você transmite.
+function updateSceneAnimation() {
+  const live = state.broadcast && !state.broadcast.ended;
+  const paused = !document.hasFocus() || document.visibilityState !== 'visible' || !!live;
+  document.body.classList.toggle('anim-paused', paused);
+}
+window.addEventListener('focus', updateSceneAnimation);
+window.addEventListener('blur', updateSceneAnimation);
+document.addEventListener('visibilitychange', updateSceneAnimation);
+window.tela.onBroadcast(() => setTimeout(updateSceneAnimation, 0));
 // ---------- Configurações ----------
 function openSettings() {
   $('#set-name').value = state.config.name;
@@ -773,6 +784,7 @@ $('#btn-save-settings').addEventListener('click', async () => {
 (async () => {
   state.config = await window.tela.getConfig();
   applyTheme(state.config.theme);
+  updateSceneAnimation();
   renderMe();
   renderLive();
   state.broadcast = await window.tela.getBroadcast();

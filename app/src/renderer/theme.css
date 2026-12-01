@@ -632,3 +632,37 @@ body:has(#watch:not([hidden])) #scene { display: none; }
 @media (prefers-reduced-motion: reduce) {
   #scene *, #scene *::before, #scene *::after { animation: none !important; }
 }
+
+/* cartão "Você" nos temas extras: letra reta, como o resto */
+body.theme-var .self-badge {
+  font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  font-style: normal; font-stretch: normal; letter-spacing: .04em; border-radius: 6px;
+  color: rgb(var(--deep-rgb));
+}
+/* =====================================================================
+   Desempenho dos cenários animados (PCs fracos):
+   - manchas suaves com gradiente em vez de desfoque (blur) animado e mistura
+     de cores, que obrigavam o PC a redesenhar camadas enormes a cada quadro
+     (~30% de um núcleo só com o app parado na tela inicial);
+   - animações pausadas quando o Tela não está em foco ou você está ao vivo.
+   ===================================================================== */
+body.theme-aurora #scene .aurora span { filter: none; mix-blend-mode: normal; }
+body.theme-aurora #scene .aurora span:nth-child(1) {
+  background: radial-gradient(ellipse 42% 50% at 45% 50%, rgba(78, 242, 181, .55), rgba(64, 200, 255, .22) 50%, transparent 74%);
+}
+body.theme-aurora #scene .aurora span:nth-child(2) {
+  background: radial-gradient(ellipse 40% 50% at 55% 50%, rgba(165, 139, 255, .45), rgba(78, 242, 181, .18) 50%, transparent 74%);
+}
+body.theme-aurora #scene .aurora span:nth-child(3) {
+  background: radial-gradient(ellipse 35% 50% at 50% 50%, rgba(64, 200, 255, .45), transparent 72%);
+}
+body.theme-sakura #scene .blobs span { filter: none; background: radial-gradient(circle, rgba(255, 183, 213, .45), transparent 70%); }
+body.theme-sakura #scene .blobs span:nth-child(2) { background: radial-gradient(circle, rgba(201, 167, 255, .35), transparent 70%); }
+body.theme-grafite #scene .blobs span { filter: none; }
+body.theme-grafite #scene .blobs span:nth-child(1) { background: radial-gradient(circle, rgba(91, 75, 255, .9), transparent 68%); }
+body.theme-grafite #scene .blobs span:nth-child(2) { background: radial-gradient(circle, rgba(31, 168, 255, .9), transparent 68%); }
+body.theme-grafite #scene .blobs span:nth-child(3) { background: radial-gradient(circle, rgba(176, 75, 255, .9), transparent 68%); }
+
+body.anim-paused #scene *, body.anim-paused #scene *::before, body.anim-paused #scene *::after {
+  animation-play-state: paused !important;
+}

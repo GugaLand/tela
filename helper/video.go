@@ -121,11 +121,13 @@ func ffmpegArgs(spec *encoderSpec, p VideoParams, probe bool) []string {
 	if probe {
 		return append(args, "-frames:v", "3", "-f", "null", "-")
 	}
-	gop := strconv.Itoa(p.FPS * 4)
+	gop := strconv.Itoa(p.FPS * 5)
 	args = append(args,
 		"-g", gop,
-		// Keyframe a cada 2 s, com SPS/PPS repetidos: quem entra no meio começa a ver rápido.
-		"-force_key_frames", "expr:gte(t,n_forced*2)",
+		// Keyframe automático a cada 4 s, com SPS/PPS repetidos. Quem entra ou perde
+		// a imagem pede um na hora (PLI) e o helper liga um encoder novo (ver
+		// RequestKeyframe), então o automático pode ser mais espaçado: menos picos.
+		"-force_key_frames", "expr:gte(t,n_forced*4)",
 		"-bsf:v", "dump_extra=freq=keyframe,h264_metadata=aud=insert",
 		"-flush_packets", "1", "-f", "h264", "pipe:1")
 	return args
@@ -260,6 +262,19 @@ func runEncoder(ctx context.Context, ffmpeg string, spec *encoderSpec, p VideoPa
 		return fmt.Errorf("ffmpeg saiu: %v: %s", werr, strings.TrimSpace(errText.String()))
 	}
 	return splitErr
+}
+
+// hasIDR diz se o quadro (Annex B) tem um slice IDR (NAL 5), ou seja, é keyframe.
+func hasIDR(au []byte) bool {
+	for i := 0; i+3 < len(au); i++ {
+		if au[i] == 0 && au[i+1] == 0 && au[i+2] == 1 {
+			if au[i+3]&0x1f == 5 {
+				return true
+			}
+			i += 2
+		}
+	}
+	return false
 }
 
 // splitAccessUnits lê H.264 Annex B e corta em quadros usando o AUD (NAL 9)

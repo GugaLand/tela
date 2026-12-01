@@ -29,6 +29,8 @@ type encoderCtl struct {
 	cancels   map[int]context.CancelFunc
 	stopTimer *time.Timer
 	lastWrite time.Time
+	// keyframes: último que saiu e último forçado a pedido de um espectador
+	lastIDR, lastForced time.Time
 }
 
 func newEncoderCtl(ffmpeg string, spec *encoderSpec, p VideoParams, b *Broadcaster) *encoderCtl {
@@ -87,6 +89,26 @@ func (c *encoderCtl) reconfigure(r Rung) {
 			delete(c.cancels, g)
 		}
 	}
+	c.launchLocked()
+}
+
+// RequestKeyframe: um espectador perdeu a imagem e precisa de um quadro
+// completo (PLI). O encoder é um ffmpeg separado e não aceita esse pedido, então
+// um novo é ligado por baixo — ele começa com keyframe — e assume sem piscar.
+// A recuperação cai de até 4 s (próximo keyframe automático) para ~0,3 s.
+// No máximo um a cada 2 s, e ignorado se um keyframe acabou de sair.
+func (c *encoderCtl) RequestKeyframe() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.running || c.gen != c.active { // parado, ou uma troca já vai trazer keyframe
+		return
+	}
+	now := time.Now()
+	if now.Sub(c.lastIDR) < 700*time.Millisecond || now.Sub(c.lastForced) < 2*time.Second {
+		return
+	}
+	c.lastForced = now
+	log.Printf("keyframe pedido por um espectador: ligando encoder novo")
 	c.launchLocked()
 }
 
@@ -162,6 +184,9 @@ func (c *encoderCtl) onAU(g int, au []byte, fps int) {
 		dur = time.Second / time.Duration(fps)
 	}
 	c.lastWrite = now
+	if hasIDR(au) {
+		c.lastIDR = now
+	}
 	c.mu.Unlock()
 	c.b.WriteVideo(au, dur)
 }
