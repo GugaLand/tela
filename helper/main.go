@@ -95,6 +95,11 @@ func main() {
 		if ff == "" {
 			ff = filepath.Join(exeDir(), "ffmpeg.exe")
 		}
+		logSystem(ff)
+		if !ffmpegExists(ff) {
+			emit("probe", map[string]any{"ok": false, "error": "no_ffmpeg"})
+			os.Exit(1)
+		}
 		mons := listMonitors()
 		if len(mons) == 0 {
 			emit("probe", map[string]any{"ok": false})
@@ -220,6 +225,11 @@ func serve(fs *flag.FlagSet, args []string, port *int, ipFlag *string, watchStdi
 	if ff == "" {
 		ff = filepath.Join(exeDir(), "ffmpeg.exe")
 	}
+	logSystem(ff)
+	if !ffmpegExists(ff) {
+		emit("error", map[string]any{"code": "no_ffmpeg"})
+		log.Fatal("ffmpeg não encontrado")
+	}
 	zt := zerotierOrDie(*ipFlag)
 
 	var src CaptureSource
@@ -239,12 +249,15 @@ func serve(fs *flag.FlagSet, args []string, port *int, ipFlag *string, watchStdi
 			log.Fatal("não foi possível ler o tamanho da janela")
 		}
 		src = CaptureSource{HWND: h, NativeW: ww, NativeH: wh}
+		log.Printf("capturando janela %d: %dx%d", h, ww, wh)
 	} else {
 		mons := listMonitors()
 		if *monitorIdx < 0 || *monitorIdx >= len(mons) {
+			emit("error", map[string]any{"code": "no_monitor"})
 			log.Fatalf("monitor %d não existe (há %d)", *monitorIdx, len(mons))
 		}
 		mon := mons[*monitorIdx]
+		log.Printf("capturando monitor %d: %dx%d", *monitorIdx, mon.Width, mon.Height)
 		src = CaptureSource{HMonitor: mon.Handle, NativeW: mon.Width, NativeH: mon.Height}
 	}
 	w, h := outputSize(src.NativeW, src.NativeH, *res)

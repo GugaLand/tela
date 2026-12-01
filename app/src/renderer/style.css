@@ -132,6 +132,8 @@ body.fullscreen #titlebar { display: none; }
 .live-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--red); box-shadow: 0 0 0 0 rgba(242,63,67,.6); animation: pulse 1.6s infinite; flex: none; }
 @keyframes pulse { 70% { box-shadow: 0 0 0 8px rgba(242,63,67,0); } 100% { box-shadow: 0 0 0 0 rgba(242,63,67,0); } }
 .my-error { flex: 1; color: #f0c674; }
+.my-error .link { margin: 0 0 0 10px; }
+#settings .btn-report { display: block; }
 
 .btn {
   border: 0; border-radius: 4px; padding: 8px 16px; font-weight: 600;

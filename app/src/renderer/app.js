@@ -263,6 +263,8 @@ const ERRORS = {
   window_gone: 'A janela que você estava transmitindo foi fechada.',
   no_zerotier: 'Não encontramos o ZeroTier. Abra o ZeroTier e tente de novo.',
   no_encoder: 'Não foi possível iniciar a transmissão neste computador.',
+  no_ffmpeg: 'Está faltando um arquivo do Tela (o antivírus pode ter apagado). Baixe o Tela de novo.',
+  no_monitor: 'Essa tela não foi encontrada. Escolha de novo o que transmitir.',
   network: 'Outro programa está usando a conexão do Tela. Feche outras cópias do Tela e tente de novo.',
   crashed: 'A transmissão parou inesperadamente.',
 };
@@ -273,7 +275,7 @@ function renderBroadcast() {
   $('#my-live').hidden = !live;
   $('#btn-go').hidden = !!live;
   $('#my-error').hidden = !(b && b.ended && b.error);
-  if (b && b.ended && b.error) $('#my-error').textContent = ERRORS[b.error] || ERRORS.crashed;
+  if (b && b.ended && b.error) $('#my-error-text').textContent = ERRORS[b.error] || ERRORS.crashed;
   if (!live) return;
   $('#my-live-title').textContent = b.starting ? 'Iniciando…' : `Você está ao vivo: ${b.title}`;
   const sub = $('#my-live-sub');
@@ -1029,6 +1031,14 @@ function openSettings() {
 $('#btn-settings').addEventListener('click', openSettings);
 $('#me').addEventListener('click', openSettings);
 $('#btn-logs').addEventListener('click', () => window.tela.openLogs());
+$$('.btn-report').forEach((b) => {
+  const label = b.textContent;
+  b.addEventListener('click', async () => {
+    await window.tela.copyReport();
+    b.textContent = 'Copiado! Cole na conversa com quem vai te ajudar';
+    setTimeout(() => { b.textContent = label; }, 5000);
+  });
+});
 $('#set-tray').addEventListener('change', async () => {
   state.config = await window.tela.setConfig({ closeToTray: $('#set-tray').checked });
 });

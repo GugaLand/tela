@@ -108,7 +108,9 @@ func sourceFilter(p VideoParams) string {
 		// Redimensiona na GPU, dentro da própria captura.
 		fmt.Fprintf(&sb, ":width=%d:height=%d:resize_mode=scale_aspect", p.Width, p.Height)
 	} else {
-		sb.WriteString(":resize_mode=scale_aspect")
+		// -2: arredonda para número par (janela com tamanho ímpar, ex.: 1428x747,
+		// fazia todos os encoders recusarem a imagem).
+		sb.WriteString(":width=-2:height=-2:resize_mode=scale_aspect")
 	}
 	return sb.String()
 }
@@ -119,7 +121,10 @@ func ffmpegArgs(spec *encoderSpec, p VideoParams, probe bool) []string {
 		"-an", "-fps_mode", "passthrough"}
 	args = append(args, spec.args(p)...)
 	if probe {
-		return append(args, "-frames:v", "3", "-f", "null", "-")
+		// Só 1 quadro: o Windows só manda quadro novo quando algo muda na tela.
+		// Com 3, uma janela parada nunca completava o teste e TODOS os encoders
+		// "falhavam" por tempo (erro "Não foi possível iniciar a transmissão").
+		return append(args, "-frames:v", "1", "-f", "null", "-")
 	}
 	gop := strconv.Itoa(p.FPS * 5)
 	args = append(args,
@@ -170,15 +175,22 @@ func probeEncoder(ffmpeg string, p VideoParams, only string) (*encoderSpec, erro
 		cmd.Stderr = &stderr
 		start := time.Now()
 		err := cmd.Run()
+		timedOut := ctx.Err() == context.DeadlineExceeded
 		cancel()
 		if err == nil {
 			log.Printf("encoder %s OK (%v)", spec.Name, time.Since(start).Round(time.Millisecond))
 			return spec, nil
 		}
 		msg := strings.TrimSpace(stderr.String())
-		if len(msg) > 160 {
-			msg = msg[:160]
+		if timedOut {
+			msg = "não respondeu em 8 s (nenhum quadro chegou da captura) " + msg
 		}
+		// O motivo aparece no começo ou no fim da mensagem do ffmpeg: guarda os dois.
+		if len(msg) > 800 {
+			msg = strings.ToValidUTF8(msg[:300]+" … "+msg[len(msg)-500:], "")
+		}
+		msg = strings.ReplaceAll(msg, "\r\n", " | ")
+		msg = strings.ReplaceAll(msg, "\n", " | ")
 		log.Printf("encoder %s indisponível: %v %s", spec.Name, err, msg)
 	}
 	return nil, fmt.Errorf("nenhum encoder funcionou")

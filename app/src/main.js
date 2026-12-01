@@ -1,6 +1,6 @@
 'use strict';
 // Processo principal do Electron: janela, helper nativo, seleção de captura.
-const { app, BrowserWindow, ipcMain, desktopCapturer, screen, shell, Tray, Menu, nativeImage, globalShortcut } = require('electron');
+const { app, BrowserWindow, ipcMain, desktopCapturer, screen, shell, Tray, Menu, nativeImage, globalShortcut, clipboard } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -67,6 +67,7 @@ function useStableHelper() {
 
 let win = null;
 let logStream = null;
+const logFile = () => path.join(app.getPath('logs'), 'tela.log');
 
 function log(...args) {
   const line = `[${new Date().toISOString()}] ${args.join(' ')}\n`;
@@ -172,6 +173,8 @@ function probeEncoder() {
         config.hardware = ev.hardware;
         saveConfig();
         log('encoder detectado:', ev.encoder, 'hardware:', ev.hardware);
+      } else if (ev.event === 'probe') {
+        log('ATENÇÃO: nenhum encoder funcionou no teste ao abrir', ev.error || '');
       }
     }, () => { send('encoder', { hardware: config.hardware }); resolve(); });
   });
@@ -285,13 +288,15 @@ function startBroadcast(opts, restart = false) {
   else args.push('-monitor', String(opts.monitorIndex ?? 0));
   broadcastInfo = { title: opts.title, viewers: 0, starting: true, res: opts.res ?? 1080, fps: opts.fps ?? 60 };
   send('broadcast', broadcastInfo);
+  log(`transmissão: iniciando ${opts.kind === 'window' ? 'janela' : 'tela ' + (opts.monitorIndex ?? 0)} "${opts.title}"`,
+    `${opts.res ?? 1080}p ${opts.fps ?? 60} fps, encoder salvo: ${config.encoder || 'nenhum'}${restart ? ' (reinício)' : ''}`);
   const child = runHelper(args, (ev) => {
     if (child !== broadcast) return;
     // ips/port/id: para o app mostrar a prévia da própria transmissão.
     if (ev.event === 'ready') broadcastInfo = { ...broadcastInfo, starting: false, live: true, hardware: ev.hardware, ips: ev.ips, port: ev.port, id: liveId };
     else if (ev.event === 'viewers') broadcastInfo = { ...broadcastInfo, viewers: ev.count };
     else if (ev.event === 'quality') broadcastInfo = { ...broadcastInfo, reduced: ev.reduced, reason: ev.reason };
-    else if (ev.event === 'error') broadcastInfo = { ...broadcastInfo, error: ev.code };
+    else if (ev.event === 'error') { broadcastInfo = { ...broadcastInfo, error: ev.code }; log('transmissão: erro', ev.code, ev.detail || ''); }
     else return;
     send('broadcast', broadcastInfo);
   }, (code) => {
@@ -312,6 +317,7 @@ function startBroadcast(opts, restart = false) {
     }
     wantLive = false;
     broadcastInfo = null;
+    if (error) log(`transmissão: terminou com erro "${error}" (código ${code})`);
     send('broadcast', error ? { ended: true, error } : null);
   });
   broadcast = child;
@@ -375,6 +381,21 @@ ipcMain.handle('broadcast:stop', () => stopBroadcast());
 ipcMain.handle('broadcast:get', () => broadcastInfo);
 ipcMain.handle('window:fullscreen', (_e, on) => { if (win) win.setFullScreen(!!on); return win ? win.isFullScreen() : false; });
 ipcMain.handle('logs:open', () => shell.openPath(app.getPath('logs')));
+// "Copiar relatório": o fim do registro, pronto para colar numa conversa.
+ipcMain.handle('logs:report', () => {
+  let text = '';
+  try { text = fs.readFileSync(logFile(), 'utf8'); } catch {}
+  const lines = text.split('\n').filter(Boolean).slice(-250);
+  const head = [
+    `Relatório do Tela ${app.getVersion()} — ${new Date().toLocaleString('pt-BR')}`,
+    `Windows ${os.release()} · ${os.cpus().length} núcleos · ${Math.round(os.totalmem() / 2 ** 30)} GB`,
+    `encoder: ${config.encoder || 'nenhum'} (hardware: ${config.hardware})`,
+    '',
+  ];
+  clipboard.writeText(head.concat(lines).join('\n'));
+  log('relatório copiado');
+  return true;
+});
 ipcMain.on('log', (_e, msg) => log('espectador:', msg));
 
 // ---------- Janela ----------
@@ -509,7 +530,15 @@ function devScreenshots() {
 
 app.whenReady().then(() => {
   fs.mkdirSync(app.getPath('logs'), { recursive: true });
-  logStream = fs.createWriteStream(path.join(app.getPath('logs'), 'tela.log'), { flags: 'a' });
+  // O registro não cresce para sempre: passou de 2 MB, vira tela-antigo.log.
+  try { if (fs.statSync(logFile()).size > 2 * 2 ** 20) fs.renameSync(logFile(), path.join(app.getPath('logs'), 'tela-antigo.log')); } catch {}
+  logStream = fs.createWriteStream(logFile(), { flags: 'a' });
+  log(`===== Tela ${app.getVersion()} aberto · Windows ${os.release()} · ${os.cpus()[0] ? os.cpus()[0].model.trim() : '?'} (${os.cpus().length} núcleos) · ${Math.round(os.totalmem() / 2 ** 30)} GB`);
+  app.getGPUInfo('complete').then((g) => {
+    const devs = (g.gpuDevice || []).map((d) => `${d.deviceString || `${d.vendorId}:${d.deviceId}`}${d.driverVersion ? ' driver ' + d.driverVersion : ''}${d.active ? ' (ativa)' : ''}`);
+    log('placa de vídeo:', devs.join(' | ') || 'desconhecida');
+  }).catch(() => {});
+  screen.getAllDisplays().forEach((d, i) => log(`monitor ${i}: ${d.size.width}x${d.size.height} escala ${d.scaleFactor}`));
   loadConfig();
   useStableHelper();
   createWindow();
