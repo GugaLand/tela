@@ -272,7 +272,7 @@ func serve(fs *flag.FlagSet, args []string, port *int, ipFlag *string, watchStdi
 	announce := func() Announcement {
 		p := ctl.Params()
 		return Announcement{ID: id, Name: *name, Title: *title, Port: *port,
-			Width: p.Width, Height: p.Height, FPS: p.FPS, Viewers: b.ViewerCount()}
+			Width: p.Width, Height: p.Height, FPS: p.FPS, Viewers: b.PublicViewerCount()}
 	}
 	b.info = func() any { return announce() }
 
@@ -325,14 +325,14 @@ func serve(fs *flag.FlagSet, args []string, port *int, ipFlag *string, watchStdi
 	}
 	log.Printf("áudio: modo %s (pid janela %d, excluídos %v)", acfg.Mode, acfg.WindowPID, *audioExcl)
 
-	b.onViewerCount = func(n int) {
-		log.Printf("espectadores: %d", n)
-		emit("viewers", map[string]any{"count": n})
-		if n == 0 {
+	b.onViewerCount = func(total, public int) {
+		log.Printf("espectadores: %d (conexões, incluindo a prévia: %d)", public, total)
+		emit("viewers", map[string]any{"count": public})
+		if public == 0 {
 			q.ViewersLeft()
 		}
-		ctl.setViewers(n)
-		actl.setViewers(n)
+		ctl.setViewers(total)
+		actl.setViewers(total)
 	}
 
 	ctx := mainContext(*watchStdin)

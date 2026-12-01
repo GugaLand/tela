@@ -36,7 +36,34 @@ function showWindow() {
 const helperDir = app.isPackaged
   ? path.join(process.resourcesPath, 'bin')
   : path.join(__dirname, '..', '..', 'helper', 'bin');
-const helperExe = path.join(helperDir, 'tela-helper.exe');
+const ffmpegExe = path.join(helperDir, 'ffmpeg.exe');
+let helperExe = path.join(helperDir, 'tela-helper.exe');
+
+// Firewall: a regra do Windows vale para o caminho exato do programa, e cada
+// versão do Tela fica numa pasta diferente — então o Windows pedia permissão de
+// novo a cada atualização. O helper (é ele que recebe as conexões) passa a rodar
+// sempre de %LOCALAPPDATA%\Tela\bin, copiado de lá quando a versão muda.
+// O ffmpeg continua dentro da pasta da versão (ele não recebe conexões).
+function useStableHelper() {
+  if (!app.isPackaged || !process.env.LOCALAPPDATA) return;
+  const dir = path.join(process.env.LOCALAPPDATA, 'Tela', 'bin');
+  const dst = path.join(dir, 'tela-helper.exe');
+  try {
+    const fresh = fs.readFileSync(helperExe);
+    let same = false;
+    try { same = fresh.equals(fs.readFileSync(dst)); } catch {}
+    if (!same) {
+      fs.mkdirSync(dir, { recursive: true });
+      const tmp = dst + '.novo';
+      fs.writeFileSync(tmp, fresh);
+      fs.renameSync(tmp, dst);
+    }
+    helperExe = dst;
+    log('helper em lugar fixo:', dst, same ? '(já estava atualizado)' : '(copiado agora)');
+  } catch (e) {
+    log('não deu para usar o helper em lugar fixo (segue o da pasta da versão):', e.message);
+  }
+}
 
 let win = null;
 let logStream = null;
@@ -107,7 +134,7 @@ function helperOnce(args) {
 let probeDone = null;
 function probeEncoder() {
   probeDone = new Promise((resolve) => {
-    runHelper(['probe'], (ev) => {
+    runHelper(['probe', '-ffmpeg', ffmpegExe], (ev) => {
       if (ev.event === 'probe' && ev.ok) {
         config.encoder = ev.encoder;
         config.hardware = ev.hardware;
@@ -215,7 +242,7 @@ function startBroadcast(opts, restart = false) {
   wantLive = true;
   liveOpts = opts;
   if (!restart || !liveId) liveId = require('crypto').randomBytes(6).toString('hex');
-  const args = ['serve', '-stdin', '-id', liveId, '-name', config.name, '-title', opts.title,
+  const args = ['serve', '-stdin', '-ffmpeg', ffmpegExe, '-id', liveId, '-name', config.name, '-title', opts.title,
     '-res', String(opts.res ?? 1080), '-fps', String(opts.fps ?? 60),
     // O próprio Tela (e o som de quem você está assistindo) nunca vai no áudio.
     '-parent-pid', String(process.pid),
@@ -228,7 +255,8 @@ function startBroadcast(opts, restart = false) {
   send('broadcast', broadcastInfo);
   const child = runHelper(args, (ev) => {
     if (child !== broadcast) return;
-    if (ev.event === 'ready') broadcastInfo = { ...broadcastInfo, starting: false, live: true, hardware: ev.hardware };
+    // ips/port/id: para o app mostrar a prévia da própria transmissão.
+    if (ev.event === 'ready') broadcastInfo = { ...broadcastInfo, starting: false, live: true, hardware: ev.hardware, ips: ev.ips, port: ev.port, id: liveId };
     else if (ev.event === 'viewers') broadcastInfo = { ...broadcastInfo, viewers: ev.count };
     else if (ev.event === 'quality') broadcastInfo = { ...broadcastInfo, reduced: ev.reduced, reason: ev.reason };
     else if (ev.event === 'error') broadcastInfo = { ...broadcastInfo, error: ev.code };
@@ -426,6 +454,7 @@ app.whenReady().then(() => {
   fs.mkdirSync(app.getPath('logs'), { recursive: true });
   logStream = fs.createWriteStream(path.join(app.getPath('logs'), 'tela.log'), { flags: 'a' });
   loadConfig();
+  useStableHelper();
   createWindow();
   createTray();
   startDiscover();

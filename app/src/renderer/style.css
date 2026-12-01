@@ -399,3 +399,13 @@ body.fullscreen .fs-off { display: block; }
 .check-row { display: flex; gap: 10px; align-items: flex-start; margin-top: 18px; font-size: 14px; cursor: pointer; }
 .check-row input { width: 16px; height: 16px; margin: 2px 0 0; flex: none; accent-color: var(--brand); cursor: pointer; }
 .check-row .muted { font-size: 12px; }
+
+/* ---------- a própria transmissão ---------- */
+.self-card .preview { background: #000; }
+.self-card .preview .self-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.self-card .preview .live-badge, .self-card .preview .watchers, .self-card .preview .play { z-index: 1; }
+.self-badge {
+  position: absolute; top: 10px; right: 10px; z-index: 1;
+  background: var(--brand); color: #fff; font-size: 11px; font-weight: 800;
+  letter-spacing: .03em; padding: 2px 6px; border-radius: 4px;
+}

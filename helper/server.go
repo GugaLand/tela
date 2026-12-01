@@ -37,13 +37,16 @@ type Broadcaster struct {
 	viewers map[*viewer]struct{}
 
 	// Chamado quando o número de espectadores muda (liga/desliga o encoder).
-	onViewerCount func(n int)
+	// Chamado quando entra/sai alguém. total inclui a prévia de quem transmite
+	// (liga o encoder); public é só quem está assistindo de verdade.
+	onViewerCount func(total, public int)
 
 	pliCount atomic.Int64
 	info     func() any
 }
 
 type viewer struct {
+	preview  bool
 	healthMu sync.Mutex
 	health   ViewerHealth
 	lastRR   time.Time
@@ -178,7 +181,7 @@ func (b *Broadcaster) Health() []ViewerHealth {
 	b.mu.Unlock()
 	out := []ViewerHealth{}
 	for _, v := range vs {
-		if v.pc.ConnectionState() != webrtc.PeerConnectionStateConnected {
+		if v.preview || v.pc.ConnectionState() != webrtc.PeerConnectionStateConnected {
 			continue
 		}
 		v.healthMu.Lock()
@@ -212,10 +215,28 @@ func (b *Broadcaster) Goodbye() {
 	}
 }
 
+// ViewerCount conta todas as conexões (inclusive a prévia de quem transmite).
 func (b *Broadcaster) ViewerCount() int {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return len(b.viewers)
+}
+
+// PublicViewerCount conta só quem está assistindo de verdade.
+func (b *Broadcaster) PublicViewerCount() int {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.publicLocked()
+}
+
+func (b *Broadcaster) publicLocked() int {
+	n := 0
+	for v := range b.viewers {
+		if !v.preview {
+			n++
+		}
+	}
+	return n
 }
 
 var viewerSeq atomic.Int64
@@ -248,7 +269,10 @@ func (b *Broadcaster) handleWS(w http.ResponseWriter, r *http.Request) {
 		log.Printf("peerconnection: %v", err)
 		return
 	}
-	v := &viewer{id: viewerSeq.Add(1), pc: pc, ws: ws, addr: r.RemoteAddr}
+	v := &viewer{id: viewerSeq.Add(1), pc: pc, ws: ws, addr: r.RemoteAddr,
+		// ?preview=1: é quem transmite vendo a própria transmissão no app. Não conta
+		// como espectador nem influencia o ajuste de qualidade.
+		preview: r.URL.Query().Get("preview") == "1"}
 	defer b.removeViewer(v)
 
 	tr, err := pc.AddTransceiverFromTrack(b.videoTrack, webrtc.RTPTransceiverInit{Direction: webrtc.RTPTransceiverDirectionSendonly})
@@ -451,10 +475,10 @@ func ntpCompact(t time.Time) uint32 {
 func (b *Broadcaster) addViewer(v *viewer) {
 	b.mu.Lock()
 	b.viewers[v] = struct{}{}
-	n := len(b.viewers)
+	total, public := len(b.viewers), b.publicLocked()
 	b.mu.Unlock()
 	if b.onViewerCount != nil {
-		b.onViewerCount(n)
+		b.onViewerCount(total, public)
 	}
 }
 
@@ -463,10 +487,10 @@ func (b *Broadcaster) removeViewer(v *viewer) {
 	b.mu.Lock()
 	_, ok := b.viewers[v]
 	delete(b.viewers, v)
-	n := len(b.viewers)
+	total, public := len(b.viewers), b.publicLocked()
 	b.mu.Unlock()
 	if ok && b.onViewerCount != nil {
-		b.onViewerCount(n)
+		b.onViewerCount(total, public)
 	}
 }
 

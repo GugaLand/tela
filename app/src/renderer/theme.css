@@ -278,3 +278,6 @@ body.theme-neon .text-btn:hover, body.theme-neon .text-btn.on { background: rgba
 body.theme-neon .qp-label, body.theme-neon .field-label, body.theme-neon .audio-head { color: var(--sun-2); }
 body.theme-neon .input:focus { border-color: var(--sun-2); box-shadow: 0 0 0 3px rgba(45, 226, 230, .2); }
 body.theme-neon .spinner { border-top-color: var(--sun-2); border-right-color: var(--sun-3); }
+
+.self-badge { font-family: var(--display); font-stretch: condensed; font-style: italic; background: var(--sunset); color: #1a0612; border-radius: 3px; }
+.self-card { border-color: rgba(255, 255, 255, .25); }

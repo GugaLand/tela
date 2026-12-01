@@ -43,8 +43,10 @@ const EYE = '<svg viewBox="0 0 24 24"><path d="M12 5C6 5 2 12 2 12s4 7 10 7 10-7
 function renderLive() {
   const grid = $('#live-grid');
   grid.textContent = '';
-  const others = state.live.filter((a) => !a.self);
-  $('#live-empty').hidden = others.length > 0;
+  const others = state.live.filter((a) => !a.self && !a.isSelf);
+  const me = selfEntry();
+  $('#live-empty').hidden = others.length > 0 || !!me;
+  if (me) grid.append(buildSelfCard(me));
   for (const a of others) {
     const card = el('button', 'live-card');
     const prev = el('div', 'preview');
@@ -70,6 +72,7 @@ window.tela.onLive((list) => {
   state.discovered = list || [];
   // Atualiza os dados das transmissões que estão sendo assistidas.
   for (const s of sessions) {
+    if (s.entry.isSelf) continue;
     const cur = state.discovered.find((a) => a.id === s.entry.id);
     if (cur) s.entry = cur;
   }
@@ -82,7 +85,7 @@ window.tela.onLive((list) => {
 function refreshLive() {
   state.live = (state.discovered || []).slice();
   for (const s of sessions) {
-    if (!s.closed && !s.ended && s.pc && s.pc.connectionState === 'connected' && !state.live.some((a) => a.id === s.entry.id)) {
+    if (!s.entry.isSelf && !s.closed && !s.ended && s.pc && s.pc.connectionState === 'connected' && !state.live.some((a) => a.id === s.entry.id)) {
       state.live.push(s.entry);
     }
   }
@@ -266,7 +269,101 @@ const QUALITY_WARN = {
   pc: 'Seu computador está no limite, a qualidade foi reduzida.',
 };
 
-window.tela.onBroadcast((b) => { state.broadcast = b; renderBroadcast(); });
+window.tela.onBroadcast((b) => {
+  state.broadcast = b;
+  renderBroadcast();
+  renderLive();
+  updateSelfPreview();
+});
+
+// ---------- Ver a própria transmissão (como no Discord) ----------
+// Quando você está ao vivo, aparece um cartão "Você" com uma prévia ao vivo do
+// que seus amigos estão vendo (a transmissão de verdade, não uma cópia local).
+// A conexão vai marcada como "prévia": não conta como espectador. Ela só roda
+// com o Tela visível e fora da tela de assistir, para não gastar à toa.
+function selfEntry() {
+  const b = state.broadcast;
+  if (!b || !b.live || b.ended || !b.ips || !b.ips.length || !b.port) return null;
+  return { id: b.id, name: state.config ? state.config.name : 'Você', title: b.title, ip: b.ips[0], ips: b.ips,
+    port: b.port, viewers: b.viewers || 0, isSelf: true };
+}
+
+const selfPrev = { ws: null, pc: null, key: null, retry: null, video: el('video') };
+selfPrev.video.autoplay = true;
+selfPrev.video.muted = true;
+selfPrev.video.playsInline = true;
+selfPrev.video.className = 'self-video';
+
+function buildSelfCard(me) {
+  const card = el('button', 'live-card self-card');
+  const prev = el('div', 'preview');
+  const av = el('span', 'avatar');
+  setAvatar(av, me.name);
+  prev.append(av, selfPrev.video, el('span', 'live-badge', 'AO VIVO'), el('span', 'self-badge', 'VOCÊ'));
+  if (me.viewers > 0) {
+    const w = el('span', 'watchers');
+    w.innerHTML = EYE;
+    w.append(String(me.viewers));
+    prev.append(w);
+  }
+  prev.append(el('div', 'play', 'Ver sua transmissão'));
+  const meta = el('div', 'meta');
+  meta.append(el('div', 'name', 'Você'), el('div', 'title', me.title));
+  card.append(prev, meta);
+  card.addEventListener('click', () => { const e = selfEntry(); if (e) watch(e); });
+  // o vídeo foi tirado do lugar ao redesenhar a lista: retoma a reprodução
+  setTimeout(() => selfPrev.video.play().catch(() => {}), 0);
+  return card;
+}
+
+function updateSelfPreview() {
+  const e = selfEntry();
+  const want = e && document.visibilityState === 'visible' && !isWatching();
+  if (!want) { stopSelfPreview(); return; }
+  const key = `${e.ip}:${e.port}:${e.id}`;
+  if (selfPrev.ws && selfPrev.key === key) return;
+  stopSelfPreview();
+  selfPrev.key = key;
+  const ws = new WebSocket(`ws://${e.ip}:${e.port}/ws?preview=1`);
+  const pc = new RTCPeerConnection({ iceServers: [] });
+  selfPrev.ws = ws;
+  selfPrev.pc = pc;
+  pc.ontrack = (ev) => {
+    if (ev.track.kind === 'video') {
+      selfPrev.video.srcObject = new MediaStream([ev.track]);
+      selfPrev.video.play().catch(() => {});
+    }
+  };
+  ws.onmessage = async (m) => {
+    const msg = JSON.parse(m.data);
+    if (msg.type !== 'offer') return;
+    await pc.setRemoteDescription({ type: 'offer', sdp: msg.sdp });
+    const answer = await pc.createAnswer();
+    await pc.setLocalDescription(answer);
+    ws.send(JSON.stringify({ type: 'answer', sdp: pc.localDescription.sdp }));
+  };
+  ws.onclose = () => {
+    try { pc.close(); } catch {}
+    if (selfPrev.ws !== ws) return; // já foi substituída/encerrada de propósito
+    selfPrev.ws = selfPrev.pc = null;
+    selfPrev.key = null;
+    selfPrev.video.srcObject = null;
+    clearTimeout(selfPrev.retry);
+    selfPrev.retry = setTimeout(updateSelfPreview, 2000);
+  };
+}
+
+function stopSelfPreview() {
+  clearTimeout(selfPrev.retry);
+  const { ws, pc } = selfPrev;
+  selfPrev.ws = selfPrev.pc = null;
+  selfPrev.key = null;
+  try { ws && ws.close(); } catch {}
+  try { pc && pc.close(); } catch {}
+  selfPrev.video.srcObject = null;
+}
+
+document.addEventListener('visibilitychange', updateSelfPreview);
 
 // ---------- Assistir (uma ou várias transmissões) ----------
 // Cada transmissão assistida é uma "sessão" com o próprio quadro na grade.
@@ -326,13 +423,21 @@ function addSession(entry) {
   if (sessions.some((x) => x.entry.id === entry.id)) return;
   const s = { entry, ws: null, pc: null, closed: false, retries: 0, connected: false, blackChecks: 0 };
   s.tile = buildTile(s);
+  if (entry.isSelf) {
+    s.tile.classList.add('self-tile');
+    s.nameEl.textContent = 'Você';
+    s.tile.querySelector('.tile-audio').title = 'O seu som fica mudo aqui (para você não se ouvir com atraso)';
+  }
   sessions.push(s);
   tilesEl.append(s.tile);
-  if (!audioId) audioId = entry.id;
+  // O som vai para a transmissão de outra pessoa; a sua própria fica sempre muda.
+  const current = sessions.find((x) => x.entry.id === audioId);
+  if (!entry.isSelf && (!current || current.entry.isSelf)) audioId = entry.id;
   layout();
   applyVolume();
   connect(s, 0);
   s.blackTimer = setInterval(() => checkBlack(s), 2000);
+  updateSelfPreview();
 }
 
 function removeSession(s) {
@@ -347,7 +452,11 @@ function removeSession(s) {
   s.tile.remove();
   sessions.splice(i, 1);
   refreshLive();
-  if (audioId === s.entry.id) audioId = sessions.length ? sessions[0].entry.id : null;
+  if (audioId === s.entry.id) {
+    const next = sessions.find((x) => !x.entry.isSelf);
+    audioId = next ? next.entry.id : null;
+  }
+  updateSelfPreview();
   if (!sessions.length) {
     hide('watch');
     $('#add-menu').hidden = true;
@@ -363,6 +472,7 @@ function stopWatching() {
 }
 
 function selectAudio(s) {
+  if (s.entry.isSelf) return; // o seu próprio som fica sempre mudo
   if (audioId === s.entry.id) return;
   audioId = s.entry.id;
   layout();
@@ -382,7 +492,7 @@ function layout() {
   $('#watch-multi').hidden = n === 1;
   if (n === 1) {
     const e = sessions[0].entry;
-    $('#watch-name').textContent = e.name;
+    $('#watch-name').textContent = e.isSelf ? 'Você' : e.name;
     $('#watch-title').textContent = e.title;
     setAvatar($('#watch-avatar'), e.name);
   }
@@ -392,7 +502,10 @@ function layout() {
 
 // "Assistir mais": outras transmissões ao vivo que ainda não estão na grade.
 function othersLive() {
-  return state.live.filter((a) => !a.self && !sessions.some((s) => s.entry.id === a.id));
+  const list = state.live.filter((a) => !a.self && !a.isSelf && !sessions.some((s) => s.entry.id === a.id));
+  const me = selfEntry();
+  if (me && !sessions.some((s) => s.entry.id === me.id)) list.unshift({ ...me, name: 'Você' });
+  return list;
 }
 function renderAddButton() {
   const others = othersLive();
@@ -428,7 +541,7 @@ function connect(s, ipIndex) {
   if (s.closed) return;
   const ips = s.entry.ips && s.entry.ips.length ? s.entry.ips : [s.entry.ip];
   const ip = ips[ipIndex % ips.length];
-  const ws = new WebSocket(`ws://${ip}:${s.entry.port}/ws`);
+  const ws = new WebSocket(`ws://${ip}:${s.entry.port}/ws${s.entry.isSelf ? '?preview=1' : ''}`);
   const pc = new RTCPeerConnection({ iceServers: [] });
   s.ws = ws; s.pc = pc;
 
@@ -488,7 +601,7 @@ function applyVolume() {
   vol.value = v;
   for (const s of sessions) {
     s.audio.volume = v / 100;
-    s.audio.muted = muted || s.entry.id !== audioId;
+    s.audio.muted = muted || s.entry.id !== audioId || !!s.entry.isSelf;
   }
   $('#watch').classList.toggle('muted', muted);
 }
