@@ -54,8 +54,11 @@ func rcArgs(p VideoParams) []string {
 }
 
 func amfArgs(p VideoParams) []string {
+	// -refs 1: a AMF usava até 4 quadros de referência; o decoder de placas
+	// NVIDIA no Chromium travava com esse fluxo (pedia keyframe sem parar).
+	// Com 1 referência o fluxo fica igual ao da NVENC.
 	return append([]string{"-c:v", "h264_amf", "-usage", "ultralowlatency", "-quality", "speed",
-		"-profile:v", "high", "-rc", "cbr", "-bf", "0", "-async_depth", "1", "-forced_idr", "1"}, rcArgs(p)...)
+		"-profile:v", "high", "-rc", "cbr", "-bf", "0", "-refs", "1", "-async_depth", "1", "-forced_idr", "1"}, rcArgs(p)...)
 }
 
 func nvencArgs(p VideoParams) []string {

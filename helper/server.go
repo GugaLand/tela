@@ -41,7 +41,8 @@ type Broadcaster struct {
 	// (liga o encoder); public é só quem está assistindo de verdade.
 	onViewerCount func(total, public int)
 	// Chamado quando um espectador de verdade pede keyframe (perdeu a imagem).
-	onKeyframeRequest func(who string)
+	// Devolve true se ligou mesmo um encoder novo.
+	onKeyframeRequest func(who string) bool
 
 	pliCount atomic.Int64
 	info     func() any
@@ -60,21 +61,17 @@ type viewer struct {
 	ws                                  *websocket.Conn
 	wsMu                                sync.Mutex
 	addr                                string
-	// pedidos de keyframe deste espectador (ver allowKeyframe)
+	// pedidos de keyframe deste espectador (ver allowKeyframe/keyframeRestarted)
 	kfMu        sync.Mutex
-	kfEpisodes  []time.Time
-	kfLast      time.Time
+	kfRestarts  []time.Time // reinícios do encoder causados por ele
 	kfMuteUntil time.Time
+	kfMuteDur   time.Duration
+	kfLastMute  time.Time
 	kfIgnored   int
 }
 
-// allowKeyframe decide se um pedido de keyframe (PLI) deste espectador deve
-// ligar um encoder novo. Pedidos com menos de 1,5 s entre si contam como um só
-// "episódio". Se o mesmo espectador tem 4 episódios em 20 s, o decoder dele
-// está pedindo sem parar (visto num PC com placa NVIDIA: cada keyframe novo
-// gerava outro pedido, e o encoder de quem transmite reiniciava a cada 2 s para
-// todo mundo, por meia hora). Aí os pedidos dele são ignorados por 30 s: ele
-// continua recebendo o keyframe automático a cada 4 s, como antes da 1.3.0.
+// allowKeyframe diz se um pedido de keyframe (PLI) deste espectador ainda pode
+// reiniciar o encoder (falso durante uma pausa, ver keyframeRestarted).
 func (v *viewer) allowKeyframe(now time.Time) bool {
 	v.kfMu.Lock()
 	defer v.kfMu.Unlock()
@@ -86,26 +83,38 @@ func (v *viewer) allowKeyframe(now time.Time) bool {
 		log.Printf("espectador %d (%s): fim da pausa nos pedidos de keyframe (%d ignorados)", v.id, v.addr, v.kfIgnored)
 		v.kfIgnored = 0
 	}
-	if now.Sub(v.kfLast) < 1500*time.Millisecond {
-		v.kfLast = now
-		return true // mesmo episódio (o encoder já limita a 1 a cada 2 s)
-	}
-	v.kfLast = now
-	keep := v.kfEpisodes[:0]
-	for _, t := range v.kfEpisodes {
-		if now.Sub(t) < 20*time.Second {
+	return true
+}
+
+// keyframeRestarted registra que um pedido deste espectador reiniciou o
+// encoder. Se ele causou 3 reinícios em 12 s, o decoder dele está pedindo sem
+// parar — caso real: placa NVIDIA mandando ~4 pedidos por segundo, o que
+// reiniciava o encoder de quem transmite a cada 2 s, para todo mundo, por meia
+// hora. Aí os pedidos dele ficam em pausa (30 s, dobrando se voltar a
+// acontecer, até 5 min); ele segue com o keyframe automático a cada 4 s.
+func (v *viewer) keyframeRestarted(now time.Time) {
+	v.kfMu.Lock()
+	defer v.kfMu.Unlock()
+	keep := v.kfRestarts[:0]
+	for _, t := range v.kfRestarts {
+		if now.Sub(t) < 12*time.Second {
 			keep = append(keep, t)
 		}
 	}
-	v.kfEpisodes = append(keep, now)
-	if len(v.kfEpisodes) >= 4 {
-		v.kfEpisodes = v.kfEpisodes[:0]
-		v.kfMuteUntil = now.Add(30 * time.Second)
-		log.Printf("espectador %d (%s) pede keyframe sem parar (4 vezes em 20 s): ignorando os pedidos dele por 30 s"+
-			" (o PC dele pode não estar conseguindo decodificar; ele segue com o keyframe automático a cada 4 s)", v.id, v.addr)
-		return false
+	v.kfRestarts = append(keep, now)
+	if len(v.kfRestarts) < 3 {
+		return
 	}
-	return true
+	v.kfRestarts = v.kfRestarts[:0]
+	if v.kfMuteDur == 0 || now.Sub(v.kfLastMute) > 2*time.Minute+v.kfMuteDur {
+		v.kfMuteDur = 30 * time.Second
+	} else if v.kfMuteDur < 5*time.Minute {
+		v.kfMuteDur *= 2
+	}
+	v.kfLastMute = now
+	v.kfMuteUntil = now.Add(v.kfMuteDur)
+	log.Printf("espectador %d (%s) pede keyframe sem parar (3 reinícios em 12 s): pedidos dele em pausa por %v"+
+		" (o PC dele pode não estar conseguindo decodificar; ele segue com o keyframe automático a cada 4 s)", v.id, v.addr, v.kfMuteDur)
 }
 
 func (v *viewer) send(msg any) error {
@@ -428,7 +437,9 @@ func (b *Broadcaster) readRTCP(v *viewer, s *webrtc.RTPSender) {
 				// um engasgo no PC dele não deve forçar um quadro pesado para todos.
 				b.pliCount.Add(1)
 				if !v.preview && b.onKeyframeRequest != nil && v.allowKeyframe(time.Now()) {
-					b.onKeyframeRequest(fmt.Sprintf("espectador %d (%s)", v.id, v.addr))
+					if b.onKeyframeRequest(fmt.Sprintf("espectador %d (%s)", v.id, v.addr)) {
+						v.keyframeRestarted(time.Now())
+					}
 				}
 			case *rtcp.ReceiverReport:
 				for _, r := range p.Reports {
