@@ -110,7 +110,7 @@ func (c *encoderCtl) reconfigure(r Rung) {
 // um novo é ligado por baixo — ele começa com keyframe — e assume sem piscar.
 // A recuperação cai de até 4 s (próximo keyframe automático) para ~0,3 s.
 // No máximo um a cada 2 s, e ignorado se um keyframe acabou de sair.
-func (c *encoderCtl) RequestKeyframe() {
+func (c *encoderCtl) RequestKeyframe(who string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if !c.running || c.gen != c.active { // parado, ou uma troca já vai trazer keyframe
@@ -122,7 +122,7 @@ func (c *encoderCtl) RequestKeyframe() {
 	}
 	c.lastForced = now
 	c.diagKeyReqs++
-	log.Printf("keyframe pedido por um espectador: ligando encoder novo")
+	log.Printf("keyframe pedido por %s: ligando encoder novo", who)
 	c.launchLocked()
 }
 

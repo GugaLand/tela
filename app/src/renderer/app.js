@@ -1002,6 +1002,9 @@ setInterval(async () => {
         ifd = `${Math.round(mean * 1000)} ± ${Math.round(Math.sqrt(Math.max(0, d('totalSquaredInterFrameDelay') / frames - mean * mean)) * 1000)} ms`;
       }
       const ctx = diagContext();
+      // Muitos pedidos de keyframe sem perda de pacotes = o decoder deste PC
+      // não está conseguindo (não é a internet).
+      if (d('pliCount') >= 10 && d('packetsLost') === 0) ctx.text += ', ATENÇÃO: decoder deste PC pedindo keyframe sem perder pacotes';
       window.tela.log(`${s.entry.name} (${s.ws && s.ws.url}): ${(frames / secs).toFixed(1)} quadros/s,`
         + ` ${v.frameWidth}x${v.frameHeight}, ${(d('bytesReceived') * 8 / secs / 1000).toFixed(0)} kbps,`
         + ` pacotes perdidos ${d('packetsLost')}, pedidos de reenvio ${d('nackCount')}, pedidos de keyframe ${d('pliCount')},`

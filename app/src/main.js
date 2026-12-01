@@ -576,6 +576,10 @@ app.whenReady().then(() => {
   app.getGPUInfo('complete').then((g) => {
     const devs = (g.gpuDevice || []).map((d) => `${d.deviceString || `${d.vendorId}:${d.deviceId}`}${d.driverVersion ? ' driver ' + d.driverVersion : ''}${d.active ? ' (ativa)' : ''}`);
     log('placa de vídeo:', devs.join(' | ') || 'desconhecida');
+    // Se "decodificar vídeo" não estiver na placa, assistir pesa no processador
+    // (e pode gerar pedidos de keyframe sem parar).
+    const st = app.getGPUFeatureStatus();
+    log(`aceleração: decodificar vídeo ${st.video_decode}, codificar vídeo ${st.video_encode}, gpu ${st.gpu_compositing}`);
   }).catch(() => {});
   screen.getAllDisplays().forEach((d, i) => log(`monitor ${i}: ${d.size.width}x${d.size.height} escala ${d.scaleFactor}`));
   loadConfig();
