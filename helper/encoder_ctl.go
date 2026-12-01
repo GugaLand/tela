@@ -31,6 +31,19 @@ type encoderCtl struct {
 	lastWrite time.Time
 	// keyframes: último que saiu e último forçado a pedido de um espectador
 	lastIDR, lastForced time.Time
+	// para o registro de 10 em 10 s: pior atraso do encoder, keyframes pedidos
+	// e reinícios do ffmpeg desde a última leitura
+	diagLag               float64
+	diagKeyReqs, diagRest int
+}
+
+// takeDiag devolve e zera os números do registro.
+func (c *encoderCtl) takeDiag() (lag float64, keyReqs, restarts int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	lag, keyReqs, restarts = c.diagLag, c.diagKeyReqs, c.diagRest
+	c.diagLag, c.diagKeyReqs, c.diagRest = 0, 0, 0
+	return
 }
 
 func newEncoderCtl(ffmpeg string, spec *encoderSpec, p VideoParams, b *Broadcaster) *encoderCtl {
@@ -108,6 +121,7 @@ func (c *encoderCtl) RequestKeyframe() {
 		return
 	}
 	c.lastForced = now
+	c.diagKeyReqs++
 	log.Printf("keyframe pedido por um espectador: ligando encoder novo")
 	c.launchLocked()
 }
@@ -140,6 +154,9 @@ func (c *encoderCtl) loop(ctx context.Context, g int, p VideoParams) {
 			}, func(lag float64) {
 				c.mu.Lock()
 				isActive := g == c.active
+				if isActive && lag > c.diagLag {
+					c.diagLag = lag
+				}
 				c.mu.Unlock()
 				if isActive && c.onLag != nil {
 					c.onLag(lag)
@@ -154,6 +171,9 @@ func (c *encoderCtl) loop(ctx context.Context, g int, p VideoParams) {
 			emit("error", map[string]any{"code": "window_gone"})
 			os.Exit(3)
 		}
+		c.mu.Lock()
+		c.diagRest++
+		c.mu.Unlock()
 		log.Printf("encoder parou (%v); reiniciando", err)
 		emit("encoder_restart", map[string]any{"detail": fmt.Sprint(err)})
 		select {

@@ -446,7 +446,8 @@ function setTileStatus(s, text, ended) {
 
 function addSession(entry) {
   if (sessions.some((x) => x.entry.id === entry.id)) return;
-  const s = { entry, ws: null, pc: null, closed: false, retries: 0, connected: false, blackChecks: 0 };
+  const s = { entry, ws: null, pc: null, closed: false, retries: 0, connected: false, blackChecks: 0,
+    started: Date.now(), summary: { live: newSummaryPart(), idle: newSummaryPart() } };
   s.tile = buildTile(s);
   if (entry.isSelf) {
     s.tile.classList.add('self-tile');
@@ -470,6 +471,7 @@ function removeSession(s) {
   if (i < 0) return;
   s.closed = true;
   clearInterval(s.blackTimer);
+  logSummary(s);
   try { s.ws && s.ws.close(); } catch {}
   try { s.pc && s.pc.close(); } catch {}
   s.video.srcObject = null;
@@ -947,6 +949,31 @@ $('#hk-reset').addEventListener('click', async () => {
 });
 window.tela.onHotkeys((st) => { hkStatus = st || {}; if (state.config) renderHotkeys(); });
 
+// ---------- Diagnóstico ----------
+// O que mais está acontecendo neste PC enquanto você assiste (vai em cada linha).
+function diagContext() {
+  const b = state.broadcast;
+  const live = !!(b && !b.ended && (b.live || b.starting));
+  const parts = [];
+  if (live) parts.push(`você transmitindo ${b.res ? b.res + 'p' : 'fonte'} ${b.fps || '?'} fps${b.reduced ? ' (reduzida: ' + (b.reason || '?') + ')' : ''}, ${b.viewers || 0} assistindo`);
+  else parts.push('você não está transmitindo');
+  parts.push(pip.active ? 'janela flutuante' : document.body.classList.contains('fullscreen') ? 'tela cheia' : 'na janela');
+  parts.push(document.hasFocus() ? 'Tela em foco' : 'Tela fora de foco');
+  if (sessions.length > 1) parts.push(`assistindo ${sessions.length} ao mesmo tempo`);
+  return { live, text: parts.join(', ') };
+}
+function newSummaryPart() { return { secs: 0, freezes: 0, freezeSecs: 0, lost: 0, dropped: 0 }; }
+function logSummary(s) {
+  if (!s.summary) return;
+  const fmt = (p) => `${(p.secs / 60).toFixed(1)} min, ${p.freezes} travadas (${p.freezeSecs.toFixed(1)} s)`
+    + `${p.secs ? `, ${(p.freezes / (p.secs / 60)).toFixed(1)} por minuto` : ''}, ${p.lost} pacotes perdidos, ${p.dropped} quadros descartados`;
+  window.tela.log(`RESUMO ${s.entry.name}: assistiu ${((Date.now() - s.started) / 60000).toFixed(1)} min`
+    + ` | enquanto você transmitia: ${fmt(s.summary.live)} | sem transmitir: ${fmt(s.summary.idle)}`);
+}
+window.addEventListener('beforeunload', () => sessions.forEach(logSummary));
+// Avisa o processo principal se está assistindo (ele registra a carga do PC).
+setInterval(() => window.tela.diagState({ watching: sessions.length, pip: pip.active }), 5000);
+
 // A cada 10 s, registra no log como cada transmissão está chegando
 // (para diagnosticar problemas de rede com amigos).
 setInterval(async () => {
@@ -965,17 +992,37 @@ setInterval(async () => {
     const secs = prev.t ? (v.timestamp - prev.t) / 1000 : null;
     const d = (k) => (v[k] ?? 0) - (prev[k] ?? 0);
     if (secs) {
+      const frames = d('framesDecoded');
       const jb = d('jitterBufferEmittedCount') ? Math.round(1000 * d('jitterBufferDelay') / d('jitterBufferEmittedCount')) : '?';
-      window.tela.log(`${s.entry.name} (${s.ws && s.ws.url}): ${(d('framesDecoded') / secs).toFixed(1)} quadros/s,`
+      const dec = frames ? (1000 * d('totalDecodeTime') / frames).toFixed(1) : '?';
+      // Variação do intervalo entre quadros mostrados: alta = imagem "engasgando".
+      let ifd = '?';
+      if (frames > 1) {
+        const mean = d('totalInterFrameDelay') / frames;
+        ifd = `${Math.round(mean * 1000)} ± ${Math.round(Math.sqrt(Math.max(0, d('totalSquaredInterFrameDelay') / frames - mean * mean)) * 1000)} ms`;
+      }
+      const ctx = diagContext();
+      window.tela.log(`${s.entry.name} (${s.ws && s.ws.url}): ${(frames / secs).toFixed(1)} quadros/s,`
         + ` ${v.frameWidth}x${v.frameHeight}, ${(d('bytesReceived') * 8 / secs / 1000).toFixed(0)} kbps,`
         + ` pacotes perdidos ${d('packetsLost')}, pedidos de reenvio ${d('nackCount')}, pedidos de keyframe ${d('pliCount')},`
         + ` quadros descartados ${d('framesDropped')}, travadas ${d('freezeCount')} (${d('totalFreezesDuration').toFixed(2)} s),`
-        + ` ping ${rtt != null ? Math.round(rtt * 1000) : '?'} ms, buffer ${jb} ms, decoder ${v.decoderImplementation || '?'}`);
+        + ` intervalo entre quadros ${ifd}, decodificar ${dec} ms/quadro,`
+        + ` ping ${rtt != null ? Math.round(rtt * 1000) : '?'} ms, buffer ${jb} ms${v.decoderImplementation ? ', decoder ' + v.decoderImplementation : ''}`
+        + ` [${ctx.text}]`);
+      // Resumo por sessão, separado entre "você transmitindo" e "não": responde
+      // na hora se a imagem só trava quando você também está ao vivo.
+      const part = s.summary[ctx.live ? 'live' : 'idle'];
+      part.secs += secs;
+      part.freezes += d('freezeCount');
+      part.freezeSecs += d('totalFreezesDuration');
+      part.lost += d('packetsLost');
+      part.dropped += d('framesDropped');
     }
     s.diag = { t: v.timestamp, framesDecoded: v.framesDecoded, bytesReceived: v.bytesReceived, packetsLost: v.packetsLost,
       nackCount: v.nackCount, pliCount: v.pliCount, framesDropped: v.framesDropped, freezeCount: v.freezeCount,
       totalFreezesDuration: v.totalFreezesDuration, jitterBufferDelay: v.jitterBufferDelay,
-      jitterBufferEmittedCount: v.jitterBufferEmittedCount };
+      jitterBufferEmittedCount: v.jitterBufferEmittedCount, totalDecodeTime: v.totalDecodeTime,
+      totalInterFrameDelay: v.totalInterFrameDelay, totalSquaredInterFrameDelay: v.totalSquaredInterFrameDelay };
   }
 }, 10000);
 
@@ -1034,8 +1081,9 @@ $('#btn-logs').addEventListener('click', () => window.tela.openLogs());
 $$('.btn-report').forEach((b) => {
   const label = b.textContent;
   b.addEventListener('click', async () => {
-    await window.tela.copyReport();
-    b.textContent = 'Copiado! Cole na conversa com quem vai te ajudar';
+    const r = await window.tela.copyReport();
+    b.textContent = r === 'saved' ? 'Salvo na Área de Trabalho: arraste "Relatório do Tela" para a conversa'
+      : 'Copiado! Cole na conversa com quem vai te ajudar';
     setTimeout(() => { b.textContent = label; }, 5000);
   });
 });

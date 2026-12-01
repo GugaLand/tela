@@ -180,6 +180,33 @@ function probeEncoder() {
   });
 }
 
+// ---------- Carga do PC (para o registro) ----------
+// O helper lê processador e placa de vídeo a cada 5 s. A cada 10 s, só enquanto
+// você assiste ou transmite, vai uma linha para o registro: assim dá para ver se
+// uma travada coincidiu com o PC ou a placa de vídeo no limite.
+let sysload = null;
+let lastLoad = null;
+let diagState = { watching: 0, pip: false };
+function startSysLoad() {
+  sysload = runHelper(['sysload', '-stdin'], (ev) => { if (ev.event === 'load') lastLoad = ev; }, (code) => {
+    sysload = null;
+    if (code !== 0) log('medidor de carga parou (código', code + ')');
+  });
+}
+ipcMain.on('diag:state', (_e, st) => { diagState = { watching: Number(st && st.watching) || 0, pip: !!(st && st.pip) }; });
+setInterval(() => {
+  const live = !!broadcast;
+  if (!live && !diagState.watching) return;
+  const l = lastLoad;
+  const video = l && l.gpuCodec && !l.gpuEnc && !l.gpuDec ? `vídeo (codificar + decodificar) ${l.gpuCodec}%`
+    : l ? `codificando ${l.gpuEnc}%, decodificando ${l.gpuDec}%` : '';
+  const load = l ? `processador ${l.cpu}%, placa de vídeo: jogo/desenho ${l.gpu3d}%, ${video}` : 'sem leitura';
+  const b = broadcastInfo;
+  const what = [live && b ? `transmitindo ${b.res ? b.res + 'p' : 'fonte'} ${b.fps} fps (${b.viewers || 0} assistindo${b.reduced ? ', qualidade reduzida: ' + b.reason : ''})` : null,
+    diagState.watching ? `assistindo ${diagState.watching}${diagState.pip ? ' na janela flutuante' : ''}` : null].filter(Boolean).join(' e ');
+  log(`carga do PC: ${load} · ${what}`);
+}, 10000);
+
 // ---------- Descoberta "Ao vivo agora" ----------
 let discover = null;
 let discoverRestart = null;
@@ -381,20 +408,32 @@ ipcMain.handle('broadcast:stop', () => stopBroadcast());
 ipcMain.handle('broadcast:get', () => broadcastInfo);
 ipcMain.handle('window:fullscreen', (_e, on) => { if (win) win.setFullScreen(!!on); return win ? win.isFullScreen() : false; });
 ipcMain.handle('logs:open', () => shell.openPath(app.getPath('logs')));
-// "Copiar relatório": o fim do registro, pronto para colar numa conversa.
+// "Salvar relatório": o fim do registro num arquivo na Área de Trabalho, pronto
+// para arrastar para uma conversa (texto longo demais para colar no chat).
 ipcMain.handle('logs:report', () => {
-  let text = '';
-  try { text = fs.readFileSync(logFile(), 'utf8'); } catch {}
-  const lines = text.split('\n').filter(Boolean).slice(-250);
+  const read = (f) => { try { return fs.readFileSync(f, 'utf8').split('\n').filter(Boolean); } catch { return []; } };
+  let lines = read(logFile());
+  if (lines.length < 3000) lines = read(path.join(app.getPath('logs'), 'tela-antigo.log')).concat(lines);
+  lines = lines.slice(-3000);
+  // Os resumos e erros do registro inteiro vêm primeiro (são o mais útil).
+  const key = lines.filter((l) => /RESUMO|ATENÇÃO|erro|=====/.test(l));
   const head = [
     `Relatório do Tela ${app.getVersion()} — ${new Date().toLocaleString('pt-BR')}`,
-    `Windows ${os.release()} · ${os.cpus().length} núcleos · ${Math.round(os.totalmem() / 2 ** 30)} GB`,
+    `Windows ${os.release()} · ${os.cpus()[0] ? os.cpus()[0].model.trim() : '?'} (${os.cpus().length} núcleos) · ${Math.round(os.totalmem() / 2 ** 30)} GB`,
     `encoder: ${config.encoder || 'nenhum'} (hardware: ${config.hardware})`,
-    '',
+    '', '--- resumos e erros ---', ...key, '', '--- registro completo (fim) ---',
   ];
-  clipboard.writeText(head.concat(lines).join('\n'));
-  log('relatório copiado');
-  return true;
+  const file = path.join(app.getPath('desktop'), 'Relatório do Tela.txt');
+  try {
+    fs.writeFileSync(file, '﻿' + head.concat(lines).join('\r\n'), 'utf8');
+  } catch (e) {
+    log('não deu para salvar o relatório:', e.message);
+    clipboard.writeText(head.concat(lines.slice(-200)).join('\n'));
+    return 'copied';
+  }
+  log('relatório salvo:', file);
+  shell.showItemInFolder(file);
+  return 'saved';
 });
 ipcMain.on('log', (_e, msg) => log('espectador:', msg));
 
@@ -546,6 +585,7 @@ app.whenReady().then(() => {
   registerGlobalHotkeys();
   startDiscover();
   probeEncoder();
+  startSysLoad();
 });
 
 app.on('window-all-closed', () => {
@@ -558,5 +598,6 @@ app.on('will-quit', () => {
   globalShortcut.unregisterAll();
   stopBroadcast();
   stopDiscover();
+  if (sysload) { try { sysload.stdin.end(); } catch {} }
   if (tray && !tray.isDestroyed()) tray.destroy();
 });

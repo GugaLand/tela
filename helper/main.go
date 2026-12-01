@@ -128,6 +128,13 @@ func main() {
 		b, _ := json.Marshal(apps)
 		os.Stdout.Write(append(b, '\n'))
 		return
+	case "sysload":
+		// Carga do processador e da placa de vídeo a cada 5 s (para o registro).
+		fs.Parse(args)
+		if err := runSysLoad(mainContext(*watchStdin, nil), 5*time.Second); err != nil {
+			log.Fatal(err)
+		}
+		return
 	case "monitors":
 		b, _ := json.Marshal(listMonitors())
 		os.Stdout.Write(append(b, '\n'))
@@ -448,9 +455,11 @@ func logDiag(b *Broadcaster, ctl *encoderCtl, hs []ViewerHealth) {
 	if !lastDiag.at.IsZero() {
 		secs := now.Sub(lastDiag.at).Seconds()
 		p := ctl.Params()
-		line := fmt.Sprintf("diagnóstico: enviando %.1f quadros/s, %.0f kbps (alvo %dx%d@%d %d kbps), fila de envio %d ms",
+		lag, keyReqs, restarts := ctl.takeDiag()
+		line := fmt.Sprintf("diagnóstico: enviando %.1f quadros/s, %.0f kbps (alvo %dx%d@%d %d kbps), fila de envio %d ms,"+
+			" atraso do encoder até %.2f s, keyframes pedidos %d, encoder reiniciado %d",
 			float64(frames-lastDiag.frames)/secs, float64(bytes-lastDiag.bytes)*8/secs/1000,
-			p.Width, p.Height, p.FPS, p.BitrateKbps, b.video.BacklogMs())
+			p.Width, p.Height, p.FPS, p.BitrateKbps, b.video.BacklogMs(), lag, keyReqs, restarts)
 		for _, h := range hs {
 			line += fmt.Sprintf(" | %s: perda %.1f%%, ping %.0f ms, jitter %.0f ms", h.Who, h.Loss*100, h.RTT*1000, h.Jitter*1000)
 		}
