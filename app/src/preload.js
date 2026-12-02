@@ -26,6 +26,7 @@ contextBridge.exposeInMainWorld('tela', {
   showWindow: () => ipcRenderer.invoke('window:show'),
   pipAspect: (r) => ipcRenderer.send('pip:aspect', r),
   onPipClosed: on('pip-closed'),
+  onWatchRequest: on('watch-request'),
   openLogs: () => ipcRenderer.invoke('logs:open'),
   copyReport: () => ipcRenderer.invoke('logs:report'),
   diagState: (st) => ipcRenderer.send('diag:state', st),

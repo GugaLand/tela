@@ -9,10 +9,12 @@ import (
 	"math"
 	"net"
 	"net/http"
+	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode"
 
 	"github.com/gorilla/websocket"
 	"github.com/pion/ice/v4"
@@ -50,6 +52,7 @@ type Broadcaster struct {
 
 type viewer struct {
 	preview  bool
+	name     string // nome de quem assiste (Tela 2.0+; vazio nas versões antigas)
 	healthMu sync.Mutex
 	health   ViewerHealth
 	lastRR   time.Time
@@ -286,6 +289,38 @@ func (b *Broadcaster) PublicViewerCount() int {
 	return b.publicLocked()
 }
 
+// PublicViewerNames: os nomes de quem está assistindo (sem a prévia), em ordem
+// de chegada. Quem usa uma versão antiga do Tela não manda nome: vem "".
+func (b *Broadcaster) PublicViewerNames() []string {
+	b.mu.Lock()
+	vs := make([]*viewer, 0, len(b.viewers))
+	for v := range b.viewers {
+		if !v.preview {
+			vs = append(vs, v)
+		}
+	}
+	b.mu.Unlock()
+	sort.Slice(vs, func(i, j int) bool { return vs[i].id < vs[j].id })
+	names := make([]string, len(vs))
+	for i, v := range vs {
+		names[i] = v.name
+	}
+	return names
+}
+
+func cleanViewerName(s string) string {
+	s = strings.TrimSpace(strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, s))
+	if r := []rune(s); len(r) > 32 {
+		s = string(r[:32])
+	}
+	return s
+}
+
 func (b *Broadcaster) publicLocked() int {
 	n := 0
 	for v := range b.viewers {
@@ -329,7 +364,8 @@ func (b *Broadcaster) handleWS(w http.ResponseWriter, r *http.Request) {
 	v := &viewer{id: viewerSeq.Add(1), pc: pc, ws: ws, addr: r.RemoteAddr,
 		// ?preview=1: é quem transmite vendo a própria transmissão no app. Não conta
 		// como espectador nem influencia o ajuste de qualidade.
-		preview: r.URL.Query().Get("preview") == "1"}
+		preview: r.URL.Query().Get("preview") == "1",
+		name:    cleanViewerName(r.URL.Query().Get("name"))}
 	defer b.removeViewer(v)
 
 	tr, err := pc.AddTransceiverFromTrack(b.videoTrack, webrtc.RTPTransceiverInit{Direction: webrtc.RTPTransceiverDirectionSendonly})
@@ -354,7 +390,7 @@ func (b *Broadcaster) handleWS(w http.ResponseWriter, r *http.Request) {
 	}
 
 	pc.OnConnectionStateChange(func(s webrtc.PeerConnectionState) {
-		log.Printf("espectador %d (%s): %s", v.id, v.addr, s)
+		log.Printf("espectador %d (%s %q): %s", v.id, v.addr, v.name, s)
 		if s == webrtc.PeerConnectionStateFailed || s == webrtc.PeerConnectionStateClosed {
 			ws.Close()
 		}

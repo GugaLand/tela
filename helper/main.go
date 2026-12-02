@@ -356,8 +356,9 @@ func serve(fs *flag.FlagSet, args []string, port *int, ipFlag *string, watchStdi
 	log.Printf("áudio: modo %s (pid janela %d, excluídos %v)", acfg.Mode, acfg.WindowPID, *audioExcl)
 
 	b.onViewerCount = func(total, public int) {
-		log.Printf("espectadores: %d (conexões, incluindo a prévia: %d)", public, total)
-		emit("viewers", map[string]any{"count": public})
+		names := b.PublicViewerNames()
+		log.Printf("espectadores: %d (conexões, incluindo a prévia: %d) %q", public, total, names)
+		emit("viewers", map[string]any{"count": public, "names": names})
 		if public == 0 {
 			q.ViewersLeft()
 		}

@@ -275,6 +275,17 @@ const ERRORS = {
   crashed: 'A transmissão parou inesperadamente.',
 };
 
+// ": Jona, Spaik e mais 2". Quem está no Tela antigo (antes do 2.0) não manda o nome.
+function viewerNamesText(names) {
+  if (!names || !names.length) return '';
+  const known = names.filter(Boolean);
+  const unknown = names.length - known.length;
+  const shown = known.slice(0, 3);
+  const rest = known.length - shown.length + unknown;
+  if (!shown.length) return '';
+  return `: ${shown.join(', ')}${rest ? ` e mais ${rest}` : ''}`;
+}
+
 function renderBroadcast() {
   const b = state.broadcast;
   const live = b && !b.ended;
@@ -288,7 +299,8 @@ function renderBroadcast() {
   sub.classList.remove('warn');
   sub.textContent = b.starting ? 'Preparando a transmissão'
     : b.viewers === 0 ? 'Ninguém assistindo ainda'
-    : b.viewers === 1 ? '1 pessoa assistindo' : `${b.viewers} pessoas assistindo`;
+    : (b.viewers === 1 ? '1 pessoa assistindo' : `${b.viewers} pessoas assistindo`) + viewerNamesText(b.viewerNames);
+  sub.title = (b.viewerNames || []).map((n) => n || 'alguém com o Tela antigo').join('\n');
   const warn = $('#my-live-warn');
   warn.hidden = !(b.reduced && QUALITY_WARN[b.reason] && b.viewers > 0);
   if (!warn.hidden) warn.textContent = QUALITY_WARN[b.reason];
@@ -577,7 +589,9 @@ function connect(s, ipIndex) {
   if (s.closed) return;
   const ips = s.entry.ips && s.entry.ips.length ? s.entry.ips : [s.entry.ip];
   const ip = ips[ipIndex % ips.length];
-  const ws = new WebSocket(`ws://${ip}:${s.entry.port}/ws${s.entry.isSelf ? '?preview=1' : ''}`);
+  // O nome vai junto para quem transmite ver quem está assistindo (Tela 2.0+).
+  const q = s.entry.isSelf ? '?preview=1' : `?name=${encodeURIComponent((state.config && state.config.name) || '')}`;
+  const ws = new WebSocket(`ws://${ip}:${s.entry.port}/ws${q}`);
   const pc = new RTCPeerConnection({ iceServers: [] });
   s.ws = ws; s.pc = pc;
 
@@ -1160,6 +1174,7 @@ function openSettings() {
   renderHotkeys();
   $('#set-name').value = state.config.name;
   $('#set-tray').checked = state.config.closeToTray !== false;
+  $('#set-notify-live').checked = state.config.notifyLive !== false;
   applyTheme(state.config.theme);
   $('#set-peers').value = (state.config.peers || []).join('\n');
   if (swDecodeAtStart === null) swDecodeAtStart = state.config.softwareDecode === true;
@@ -1212,6 +1227,18 @@ $$('.btn-report').forEach((b) => {
 });
 $('#set-tray').addEventListener('change', async () => {
   state.config = await window.tela.setConfig({ closeToTray: $('#set-tray').checked });
+});
+$('#set-notify-live').addEventListener('change', async () => {
+  state.config = await window.tela.setConfig({ notifyLive: $('#set-notify-live').checked });
+});
+
+// Clicou no aviso "Fulano está ao vivo" (perto do relógio): abre assistindo.
+window.tela.onWatchRequest((id) => {
+  const a = (state.discovered || []).find((x) => x.id === id);
+  if (!a) { window.tela.log('aviso clicado, mas a transmissão já terminou'); return; }
+  if (sessions.some((s) => s.entry.id === id)) return; // já está assistindo
+  window.tela.log(`aviso clicado: assistindo ${a.name}`);
+  watch(a);
 });
 // Decodificar pelo processador: o Chromium só lê isso ao abrir.
 let swDecodeAtStart = null;

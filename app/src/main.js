@@ -244,6 +244,7 @@ function startDiscover() {
       // Em desenvolvimento, permite assistir a si mesmo (duas instâncias no mesmo PC).
       if (!app.isPackaged && process.env.TELA_SHOW_SELF) ev.list.forEach((a) => { a.self = false; });
       send('live', ev.list);
+      checkNewLive(ev.list);
     }
     if (ev.event === 'error' && ev.code === 'no_zerotier') send('network', { ok: false });
   }, (code) => {
@@ -346,7 +347,7 @@ function startBroadcast(opts, restart = false) {
     if (child !== broadcast) return;
     // ips/port/id: para o app mostrar a prévia da própria transmissão.
     if (ev.event === 'ready') broadcastInfo = { ...broadcastInfo, starting: false, live: true, hardware: ev.hardware, ips: ev.ips, port: ev.port, id: liveId };
-    else if (ev.event === 'viewers') broadcastInfo = { ...broadcastInfo, viewers: ev.count };
+    else if (ev.event === 'viewers') broadcastInfo = { ...broadcastInfo, viewers: ev.count, viewerNames: ev.names || [] };
     else if (ev.event === 'quality') broadcastInfo = { ...broadcastInfo, reduced: ev.reduced, reason: ev.reason };
     else if (ev.event === 'error') { broadcastInfo = { ...broadcastInfo, error: ev.code }; log('transmissão: erro', ev.code, ev.detail || ''); }
     else return;
@@ -678,6 +679,7 @@ function createWindow() {
     if (!config.trayHintShown) {
       config.trayHintShown = true;
       saveConfig();
+      balloonWatchId = null; // este aviso não abre transmissão nenhuma
       tray.displayBalloon({
         iconType: 'info',
         title: 'O Tela continua aberto',
@@ -779,8 +781,41 @@ function createTray() {
   log('bandeja: ícone criado', JSON.stringify(image.getSize()));
   tray.on('click', showWindow);
   tray.on('double-click', showWindow);
-  tray.on('balloon-click', showWindow);
+  tray.on('balloon-click', () => {
+    showWindow();
+    // Clicou no aviso "Fulano está ao vivo": já abre a transmissão.
+    if (balloonWatchId) { send('watch-request', balloonWatchId); balloonWatchId = null; }
+  });
   updateTray();
+}
+
+// ---------- Aviso "Fulano está ao vivo" ----------
+// Quando aparece na lista uma transmissão nova (não a sua), mostra um aviso do
+// Windows perto do relógio; clicar nele abre o Tela já assistindo. Quem já
+// estava ao vivo quando o Tela abriu não gera aviso (só as que começam depois).
+let balloonWatchId = null;
+const liveSeen = new Map(); // id da transmissão -> última vez que apareceu na lista
+const notifyFrom = Date.now() + 15000;
+let balloonIcon = null;
+function checkNewLive(list) {
+  const now = Date.now();
+  for (const a of list) {
+    if (a.self) continue;
+    const isNew = !liveSeen.has(a.id);
+    liveSeen.set(a.id, now);
+    if (!isNew || now < notifyFrom || config.notifyLive === false) continue;
+    log(`aviso: ${a.name} entrou ao vivo (${a.title})`);
+    if (!tray || tray.isDestroyed()) continue;
+    if (!balloonIcon) balloonIcon = nativeImage.createFromPath(path.join(__dirname, '..', 'build', 'icon.png')).resize({ width: 64, height: 64, quality: 'best' });
+    balloonWatchId = a.id;
+    tray.displayBalloon({
+      icon: balloonIcon, largeIcon: true,
+      title: `${a.name} está ao vivo`,
+      content: `${a.title || 'Transmitindo'} · clique para assistir`,
+    });
+  }
+  // Esquece quem sumiu há mais de 10 min (se voltar depois, avisa de novo).
+  for (const [id, t] of liveSeen) if (now - t > 10 * 60 * 1000) liveSeen.delete(id);
 }
 
 function updateTray() {
@@ -821,6 +856,7 @@ function devScreenshots() {
       if (s.main === 'hotkey') runHotkey(s.action); // mesmo caminho do atalho global
       if (s.main === 'minimize') win.minimize();
       if (s.main === 'quit') { log('step quit'); app.quit(); } // como "Sair do Tela" na bandeja
+      if (s.main === 'balloonclick' && tray) { log('step clique no aviso', balloonWatchId); tray.emit('balloon-click'); }
       if (s.main === 'pip') {
         const p = pipWin && !pipWin.isDestroyed() ? pipWin : null;
         log('step', JSON.stringify(p ? { pip: p.getBounds(), visivel: p.isVisible(), porCima: p.isAlwaysOnTop(), foco: p.isFocused() } : { pip: null }));
