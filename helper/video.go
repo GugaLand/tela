@@ -106,7 +106,11 @@ func sourceFilter(p VideoParams) string {
 	} else {
 		fmt.Fprintf(&sb, "hmonitor=%d", p.Src.HMonitor)
 	}
-	fmt.Fprintf(&sb, ":max_framerate=%d:capture_cursor=1", p.FPS)
+	// max_framerate do Windows é um intervalo MÍNIMO entre quadros: com monitor
+	// de 180 Hz (um quadro a cada 5,6 ms) e limite 120 (8,3 ms), ele descarta um
+	// sim, um não e sobram 90; com 144 Hz e limite 60 sobravam 48. Então a
+	// captura pega até o dobro e o select abaixo escolhe os quadros por igual.
+	fmt.Fprintf(&sb, ":max_framerate=%d:capture_cursor=1", p.FPS*2)
 	if p.Width != p.Src.NativeW || p.Height != p.Src.NativeH {
 		// Redimensiona na GPU, dentro da própria captura.
 		fmt.Fprintf(&sb, ":width=%d:height=%d:resize_mode=scale_aspect", p.Width, p.Height)
@@ -115,7 +119,18 @@ func sourceFilter(p VideoParams) string {
 		// fazia todos os encoders recusarem a imagem).
 		sb.WriteString(":width=-2:height=-2:resize_mode=scale_aspect")
 	}
+	sb.WriteString("," + frameSelect(p.FPS))
 	return sb.String()
+}
+
+// frameSelect deixa passar no máximo ~um quadro a cada 1/fps s, escolhido por
+// "faixas" de tempo (não por intervalo mínimo, que só sabe pular 1 em 2, 1 em
+// 3...). Um quadro ≥ 90% do intervalo depois do anterior também passa, para não
+// perder quadro quando o monitor tem a mesma frequência pedida (60 Hz a 60 fps).
+// Tela parada: o Windows não manda quadro e o select não inventa repetidos.
+func frameSelect(fps int) string {
+	return fmt.Sprintf("select='isnan(prev_selected_t)+gt(floor(t*%d),floor(prev_selected_t*%d))+gte(t-prev_selected_t,%.5f)'",
+		fps, fps, 0.9/float64(fps))
 }
 
 func ffmpegArgs(spec *encoderSpec, p VideoParams, probe bool) []string {
