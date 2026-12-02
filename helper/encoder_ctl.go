@@ -201,8 +201,13 @@ func (c *encoderCtl) onAU(g int, au []byte, fps int) {
 		c.active = g
 	}
 	now := time.Now()
+	// O carimbo de tempo do vídeo anda o mesmo tanto que o relógio, mesmo
+	// depois de segundos de tela parada (o Windows não manda quadro). Antes,
+	// pausas acima de 1 s contavam como 1/fps: o navegador de quem assiste via
+	// o pacote chegar segundos "atrasado", calculava 100–300 ms de jitter e a
+	// qualidade despencava até 360p@15 por um problema de rede que não existia.
 	dur := now.Sub(c.lastWrite)
-	if c.lastWrite.IsZero() || dur > time.Second {
+	if c.lastWrite.IsZero() || dur <= 0 {
 		dur = time.Second / time.Duration(fps)
 	}
 	c.lastWrite = now

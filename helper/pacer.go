@@ -60,9 +60,14 @@ func (p *pacedVideo) SetBitrate(kbps int) {
 	p.rate.Store(bps / 8)
 }
 
+// Write envia um quadro; dur é o tempo desde o quadro anterior. O carimbo de
+// tempo avança ANTES de empacotar: o Packetize do Pion só avança depois, e aí
+// o quadro que chega após uma pausa levava o carimbo de quem não esperou nada
+// (e o seguinte levava a pausa inteira). Quem assiste media isso como jitter.
 func (p *pacedVideo) Write(au []byte, dur time.Duration) {
 	p.mu.Lock()
-	pkts := p.packetizer.Packetize(au, uint32(dur.Seconds()*90000+0.5))
+	p.packetizer.SkipSamples(uint32(dur.Seconds()*90000 + 0.5))
+	pkts := p.packetizer.Packetize(au, 0)
 	p.mu.Unlock()
 	p.frames.Add(1)
 	p.bytes.Add(int64(len(au)))

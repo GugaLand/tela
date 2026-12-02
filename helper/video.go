@@ -45,8 +45,14 @@ type encoderSpec struct {
 	args     func(p VideoParams) []string
 }
 
+// captureRateFactor: a captura pede até FPS*2 quadros/s (ver sourceFilter) e
+// declara essa taxa ao encoder, que divide o bitrate por ela para saber quanto
+// cabe em cada quadro. Como o select só deixa passar FPS quadros/s, sem
+// compensar saía metade do bitrate (7962 kbps pedidos, 3983 enviados).
+const captureRateFactor = 2
+
 func rcArgs(p VideoParams) []string {
-	b := strconv.Itoa(p.BitrateKbps) + "k"
+	b := strconv.Itoa(p.BitrateKbps*captureRateFactor) + "k"
 	// Buffer de ~100 ms: limita o tamanho dos keyframes (com 0,5 s eles chegavam
 	// a 15x um quadro normal e travavam a imagem de quem assiste pela internet).
 	buf := strconv.Itoa(p.BitrateKbps/10) + "k"
@@ -110,7 +116,7 @@ func sourceFilter(p VideoParams) string {
 	// de 180 Hz (um quadro a cada 5,6 ms) e limite 120 (8,3 ms), ele descarta um
 	// sim, um não e sobram 90; com 144 Hz e limite 60 sobravam 48. Então a
 	// captura pega até o dobro e o select abaixo escolhe os quadros por igual.
-	fmt.Fprintf(&sb, ":max_framerate=%d:capture_cursor=1", p.FPS*2)
+	fmt.Fprintf(&sb, ":max_framerate=%d:capture_cursor=1", p.FPS*captureRateFactor)
 	if p.Width != p.Src.NativeW || p.Height != p.Src.NativeH {
 		// Redimensiona na GPU, dentro da própria captura.
 		fmt.Fprintf(&sb, ":width=%d:height=%d:resize_mode=scale_aspect", p.Width, p.Height)
