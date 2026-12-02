@@ -732,7 +732,13 @@ pip.canvas.width = 640;
 pip.canvas.height = 360;
 document.body.append(pip.video);
 pip.video.addEventListener('enterpictureinpicture', () => { pip.active = true; });
-pip.video.addEventListener('leavepictureinpicture', () => { pip.active = false; pip.video.srcObject = null; });
+pip.video.addEventListener('leavepictureinpicture', () => {
+  pip.active = false;
+  pip.video.srcObject = null;
+  // Ainda assistindo (fechou só a janela flutuante): volta para a tela grande,
+  // mesmo que o Tela estivesse minimizado ou perto do relógio.
+  if (isWatching()) window.tela.showWindow();
+});
 
 // Quadro de aviso dentro da janela flutuante ("Assistindo: Beltrano").
 function pipCard(text) {

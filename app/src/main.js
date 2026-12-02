@@ -426,6 +426,14 @@ ipcMain.handle('broadcast:start', (_e, opts) => startBroadcast(opts));
 ipcMain.handle('broadcast:stop', () => stopBroadcast());
 ipcMain.handle('broadcast:get', () => broadcastInfo);
 ipcMain.handle('window:fullscreen', (_e, on) => { if (win) win.setFullScreen(!!on); return win ? win.isFullScreen() : false; });
+// Fechou a janela flutuante ainda assistindo: a transmissão volta para a janela
+// grande, mesmo que ela estivesse minimizada ou só perto do relógio.
+ipcMain.handle('window:show', () => {
+  const was = !win || win.isDestroyed() ? 'sem janela' : win.isMinimized() ? 'minimizada' : !win.isVisible() ? 'na bandeja' : 'aberta';
+  showWindow();
+  log(`janela flutuante fechada: abrindo a janela do Tela (estava ${was})`);
+  return true;
+});
 ipcMain.handle('logs:open', () => shell.openPath(app.getPath('logs')));
 // "Salvar relatório": o fim do registro num arquivo na Área de Trabalho, pronto
 // para arrastar para uma conversa (texto longo demais para colar no chat).
@@ -584,7 +592,7 @@ function devScreenshots() {
         catch (e) { log('step erro', e.message); }
       }
       if (s.main === 'close') win.close(); // mesmo caminho do X da janela
-      if (s.main === 'visible') log('step', JSON.stringify({ visivel: win.isVisible() }));
+      if (s.main === 'visible') log('step', JSON.stringify({ visivel: win.isVisible(), minimizada: win.isMinimized() }));
       if (s.main === 'show') showWindow();
       if (s.main === 'hotkey') runHotkey(s.action); // mesmo caminho do atalho global
       if (s.main === 'minimize') win.minimize();

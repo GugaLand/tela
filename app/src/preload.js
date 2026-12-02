@@ -23,6 +23,7 @@ contextBridge.exposeInMainWorld('tela', {
   onHotkeys: on('hotkeys'),
   getBroadcast: () => ipcRenderer.invoke('broadcast:get'),
   setFullscreen: (on) => ipcRenderer.invoke('window:fullscreen', on),
+  showWindow: () => ipcRenderer.invoke('window:show'),
   openLogs: () => ipcRenderer.invoke('logs:open'),
   copyReport: () => ipcRenderer.invoke('logs:report'),
   diagState: (st) => ipcRenderer.send('diag:state', st),
