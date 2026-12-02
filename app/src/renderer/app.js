@@ -1144,8 +1144,8 @@ $('#watch').addEventListener('mousemove', () => {
 // Os outros ganham "theme-var" + "theme-<nome>": cenário próprio (sem sol e
 // palmeiras), letras e botões mais limpos. O "custom" (Personalizado) põe as
 // cores escolhidas direto no <body> e liga o fundo animado com "ct-<cena>".
-const THEMES = ['sunset', 'neon', 'classic', 'aurora', 'oceano', 'sakura', 'grafite', 'floresta', 'vulcao', 'galaxia', 'custom'];
-const VAR_THEMES = ['aurora', 'oceano', 'sakura', 'grafite', 'floresta', 'vulcao', 'galaxia', 'custom'];
+const THEMES = ['sunset', 'neon', 'classic', 'aurora', 'oceano', 'sakura', 'grafite', 'floresta', 'vulcao', 'galaxia', 'chuva', 'pixel', 'custom'];
+const VAR_THEMES = ['aurora', 'oceano', 'sakura', 'grafite', 'floresta', 'vulcao', 'galaxia', 'chuva', 'pixel', 'custom'];
 const CT = window.TelaCustomTheme;
 let customVarNames = [];
 function applyTheme(name, custom = state.config && state.config.customTheme) {

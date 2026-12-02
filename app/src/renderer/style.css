@@ -439,6 +439,18 @@ body.fullscreen .fs-off { display: block; }
     radial-gradient(ellipse 60% 45% at 30% 70%, rgba(255, 122, 217, .5), transparent 70%),
     #0b0820;
 }
+.sw-chuva {
+  background:
+    repeating-linear-gradient(105deg, transparent 0 7px, rgba(200, 220, 255, .35) 7px 8px),
+    linear-gradient(180deg, transparent 55%, #ff3d9a 56% 58%, #2de2e6 59% 61%, #0b0716 62%),
+    linear-gradient(180deg, #070612 0%, #2b1240 100%);
+}
+.sw-pixel {
+  background:
+    linear-gradient(90deg, transparent 70%, #f6f0c4 70% 82%, transparent 82%) 0 22% / 100% 14% no-repeat,
+    linear-gradient(180deg, #0e0b29 0 25%, #251a53 25% 50%, #532d73 50% 70%, #2b2457 70% 85%, #0a0820 85%);
+  image-rendering: pixelated;
+}
 .sw-custom { background: linear-gradient(135deg, #14122b 0%, #14122b 35%, #ff5fa2 70%, #47e5bc 100%); }
 
 /* cores do tema Personalizado */

@@ -122,6 +122,8 @@ const THEMES = {
   floresta: { bg: '#0b1a15', bar: '#050f0b', symbols: '#eafff2' },
   vulcao: { bg: '#1a0b08', bar: '#0d0504', symbols: '#fff0ea' },
   galaxia: { bg: '#0b0820', bar: '#050312', symbols: '#f0ecff' },
+  chuva: { bg: '#0d0818', bar: '#07060f', symbols: '#f3e9ff' },
+  pixel: { bg: '#1b1444', bar: '#0e0b29', symbols: '#f4f0ff' },
   custom: null, // "Personalizado": as cores saem do config.customTheme
 };
 const CustomTheme = require('./renderer/custom-theme.js');

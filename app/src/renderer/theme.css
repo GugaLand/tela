@@ -667,6 +667,173 @@ body.anim-paused #scene *, body.anim-paused #scene *::before, body.anim-paused #
   animation-play-state: paused !important;
 }
 /* =====================================================================
+   Cidade na chuva: prédios com janelas acesas, letreiros neon, rua
+   molhada refletindo as luzes e chuva caindo em duas camadas.
+   ===================================================================== */
+#scene .city, #scene .rain, #scene .pixel-scene { display: none; }
+body.theme-chuva {
+  --bg: #0d0818;
+  --bg-2: rgba(13, 8, 24, .8);
+  --bg-3: #07060f;
+  --text: #f3e9ff;
+  --muted: #b3a3c9;
+  --brand: #ff3d9a;
+  --brand-hover: #ff66b2;
+  --sun-1: #ffe3f1;
+  --sun-2: #2de2e6;
+  --sun-3: #ff3d9a;
+  --sunset: linear-gradient(90deg, #ff3d9a 0%, #c34bff 50%, #2de2e6 100%);
+  --accent: #ff3d9a;
+  --accent-rgb: 255, 61, 154;
+  --deep-rgb: 7, 6, 15;
+  --panel-rgb: 20, 12, 36;
+  --modal-top: #1d1033;
+  --sky:
+    radial-gradient(ellipse 70% 30% at 50% 92%, rgba(255, 61, 154, .35), transparent 70%),
+    radial-gradient(ellipse 40% 20% at 80% 88%, rgba(45, 226, 230, .25), transparent 70%),
+    linear-gradient(180deg, #05040c 0%, #0e0820 40%, #1f0f38 75%, #34154a 100%);
+  --preview:
+    repeating-linear-gradient(105deg, transparent 0 14px, rgba(200, 220, 255, .12) 14px 15px),
+    linear-gradient(180deg, transparent 62%, rgba(255, 61, 154, .55) 63%, rgba(45, 226, 230, .3) 70%, transparent 90%),
+    linear-gradient(180deg, #0e0820 0%, #34154a 100%);
+}
+body.theme-chuva #scene .city {
+  display: block; position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 100%;
+}
+body.theme-chuva #scene .city .flick { animation: win-flick 7s steps(1) infinite; }
+body.theme-chuva #scene .city .flick:nth-of-type(3n) { animation-duration: 11s; animation-delay: -4s; }
+body.theme-chuva #scene .city .flick:nth-of-type(3n+1) { animation-duration: 15s; animation-delay: -9s; }
+@keyframes win-flick { 0%, 62% { opacity: 1; } 63%, 78% { opacity: .1; } 79%, 100% { opacity: 1; } }
+body.theme-chuva #scene .city .sign text {
+  font: 700 26px/1 "Segoe UI", system-ui, sans-serif; letter-spacing: 2px;
+}
+body.theme-chuva #scene .city .sign { filter: drop-shadow(0 0 4px var(--c)) drop-shadow(0 0 12px var(--c)); }
+/* cor do brilho de cada letreiro (classe, não estilo inline: o app bloqueia style="") */
+body.theme-chuva #scene .city .sign-pink { --c: #ff3d9a; }
+body.theme-chuva #scene .city .sign-cyan { --c: #2de2e6; }
+body.theme-chuva #scene .city .sign-gold { --c: #ffcf6b; }
+body.theme-chuva #scene .city .sign.blink { animation: neon-blink 6s steps(1) infinite; }
+@keyframes neon-blink {
+  0%, 40%, 44%, 47%, 100% { opacity: 1; }
+  41%, 46% { opacity: .15; }
+}
+body.theme-chuva #scene .city .reflect { animation: reflect-wave 5s ease-in-out infinite alternate; transform-origin: 50% 88%; }
+@keyframes reflect-wave { from { opacity: .85; } to { opacity: 1; } }
+body.theme-chuva #scene .rain { display: block; overflow: hidden; pointer-events: none; }
+body.theme-chuva #scene .rain span { position: absolute; inset: -200px; display: block; }
+body.theme-chuva #scene .rain span:nth-child(1) { background-image: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22200%22 height=%22200%22%3E%3Cline x1=%22118%22 y1=%22156%22 x2=%22114%22 y2=%22175%22 stroke=%22rgba(190,210,255,.45)%22 stroke-width=%221.2%22/%3E%3Cline x1=%2268%22 y1=%2235%22 x2=%2264%22 y2=%2251%22 stroke=%22rgba(190,210,255,.45)%22 stroke-width=%221.2%22/%3E%3Cline x1=%22173%22 y1=%221%22 x2=%22169%22 y2=%2220%22 stroke=%22rgba(190,210,255,.45)%22 stroke-width=%221.2%22/%3E%3Cline x1=%22128%22 y1=%22118%22 x2=%22124%22 y2=%22141%22 stroke=%22rgba(190,210,255,.45)%22 stroke-width=%221.2%22/%3E%3Cline x1=%2220%22 y1=%2285%22 x2=%2216%22 y2=%22107%22 stroke=%22rgba(190,210,255,.45)%22 stroke-width=%221.2%22/%3E%3Cline x1=%22157%22 y1=%22179%22 x2=%22153%22 y2=%22193%22 stroke=%22rgba(190,210,255,.45)%22 stroke-width=%221.2%22/%3E%3Cline x1=%22186%22 y1=%2297%22 x2=%22182%22 y2=%22113%22 stroke=%22rgba(190,210,255,.45)%22 stroke-width=%221.2%22/%3E%3Cline x1=%22180%22 y1=%22115%22 x2=%22176%22 y2=%22140%22 stroke=%22rgba(190,210,255,.45)%22 stroke-width=%221.2%22/%3E%3Cline x1=%22108%22 y1=%2240%22 x2=%22104%22 y2=%2256%22 stroke=%22rgba(190,210,255,.45)%22 stroke-width=%221.2%22/%3E%3Cline x1=%2260%22 y1=%2213%22 x2=%2256%22 y2=%2228%22 stroke=%22rgba(190,210,255,.45)%22 stroke-width=%221.2%22/%3E%3Cline x1=%2233%22 y1=%22129%22 x2=%2229%22 y2=%22152%22 stroke=%22rgba(190,210,255,.45)%22 stroke-width=%221.2%22/%3E%3Cline x1=%2216%22 y1=%22198%22 x2=%2212%22 y2=%22223%22 stroke=%22rgba(190,210,255,.45)%22 stroke-width=%221.2%22/%3E%3Cline x1=%2298%22 y1=%22191%22 x2=%2294%22 y2=%22206%22 stroke=%22rgba(190,210,255,.45)%22 stroke-width=%221.2%22/%3E%3Cline x1=%2274%22 y1=%2252%22 x2=%2270%22 y2=%2276%22 stroke=%22rgba(190,210,255,.45)%22 stroke-width=%221.2%22/%3E%3Cline x1=%2257%22 y1=%22185%22 x2=%2253%22 y2=%22211%22 stroke=%22rgba(190,210,255,.45)%22 stroke-width=%221.2%22/%3E%3Cline x1=%22107%22 y1=%2222%22 x2=%22103%22 y2=%2248%22 stroke=%22rgba(190,210,255,.45)%22 stroke-width=%221.2%22/%3E%3Cline x1=%2268%22 y1=%2253%22 x2=%2264%22 y2=%2273%22 stroke=%22rgba(190,210,255,.45)%22 stroke-width=%221.2%22/%3E%3Cline x1=%2271%22 y1=%2287%22 x2=%2267%22 y2=%22113%22 stroke=%22rgba(190,210,255,.45)%22 stroke-width=%221.2%22/%3E%3Cline x1=%2211%22 y1=%2251%22 x2=%227%22 y2=%2276%22 stroke=%22rgba(190,210,255,.45)%22 stroke-width=%221.2%22/%3E%3Cline x1=%221%22 y1=%22105%22 x2=%22-3%22 y2=%22119%22 stroke=%22rgba(190,210,255,.45)%22 stroke-width=%221.2%22/%3E%3Cline x1=%2296%22 y1=%22125%22 x2=%2292%22 y2=%22141%22 stroke=%22rgba(190,210,255,.45)%22 stroke-width=%221.2%22/%3E%3Cline x1=%226%22 y1=%2260%22 x2=%222%22 y2=%2280%22 stroke=%22rgba(190,210,255,.45)%22 stroke-width=%221.2%22/%3E%3C/svg%3E"); animation: rain-fall .55s linear infinite; }
+body.theme-chuva #scene .rain span:nth-child(2) { background-image: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22200%22 height=%22200%22%3E%3Cline x1=%22188%22 y1=%2228%22 x2=%22184%22 y2=%2251%22 stroke=%22rgba(190,210,255,.25)%22 stroke-width=%221%22/%3E%3Cline x1=%220%22 y1=%2231%22 x2=%22-4%22 y2=%2257%22 stroke=%22rgba(190,210,255,.25)%22 stroke-width=%221%22/%3E%3Cline x1=%22148%22 y1=%2250%22 x2=%22144%22 y2=%2267%22 stroke=%22rgba(190,210,255,.25)%22 stroke-width=%221%22/%3E%3Cline x1=%2284%22 y1=%222%22 x2=%2280%22 y2=%2217%22 stroke=%22rgba(190,210,255,.25)%22 stroke-width=%221%22/%3E%3Cline x1=%2234%22 y1=%22138%22 x2=%2230%22 y2=%22152%22 stroke=%22rgba(190,210,255,.25)%22 stroke-width=%221%22/%3E%3Cline x1=%22128%22 y1=%2221%22 x2=%22124%22 y2=%2244%22 stroke=%22rgba(190,210,255,.25)%22 stroke-width=%221%22/%3E%3Cline x1=%22127%22 y1=%22137%22 x2=%22123%22 y2=%22154%22 stroke=%22rgba(190,210,255,.25)%22 stroke-width=%221%22/%3E%3Cline x1=%22107%22 y1=%2217%22 x2=%22103%22 y2=%2237%22 stroke=%22rgba(190,210,255,.25)%22 stroke-width=%221%22/%3E%3Cline x1=%2249%22 y1=%22163%22 x2=%2245%22 y2=%22189%22 stroke=%22rgba(190,210,255,.25)%22 stroke-width=%221%22/%3E%3Cline x1=%2223%22 y1=%22179%22 x2=%2219%22 y2=%22202%22 stroke=%22rgba(190,210,255,.25)%22 stroke-width=%221%22/%3E%3Cline x1=%2237%22 y1=%2244%22 x2=%2233%22 y2=%2267%22 stroke=%22rgba(190,210,255,.25)%22 stroke-width=%221%22/%3E%3Cline x1=%22184%22 y1=%2210%22 x2=%22180%22 y2=%2224%22 stroke=%22rgba(190,210,255,.25)%22 stroke-width=%221%22/%3E%3Cline x1=%2269%22 y1=%22142%22 x2=%2265%22 y2=%22166%22 stroke=%22rgba(190,210,255,.25)%22 stroke-width=%221%22/%3E%3Cline x1=%22155%22 y1=%2238%22 x2=%22151%22 y2=%2263%22 stroke=%22rgba(190,210,255,.25)%22 stroke-width=%221%22/%3E%3Cline x1=%2268%22 y1=%22188%22 x2=%2264%22 y2=%22211%22 stroke=%22rgba(190,210,255,.25)%22 stroke-width=%221%22/%3E%3Cline x1=%228%22 y1=%2231%22 x2=%224%22 y2=%2256%22 stroke=%22rgba(190,210,255,.25)%22 stroke-width=%221%22/%3E%3Cline x1=%22103%22 y1=%2260%22 x2=%2299%22 y2=%2276%22 stroke=%22rgba(190,210,255,.25)%22 stroke-width=%221%22/%3E%3Cline x1=%22156%22 y1=%22129%22 x2=%22152%22 y2=%22143%22 stroke=%22rgba(190,210,255,.25)%22 stroke-width=%221%22/%3E%3Cline x1=%22188%22 y1=%2293%22 x2=%22184%22 y2=%22117%22 stroke=%22rgba(190,210,255,.25)%22 stroke-width=%221%22/%3E%3Cline x1=%22133%22 y1=%22151%22 x2=%22129%22 y2=%22174%22 stroke=%22rgba(190,210,255,.25)%22 stroke-width=%221%22/%3E%3Cline x1=%22198%22 y1=%22176%22 x2=%22194%22 y2=%22191%22 stroke=%22rgba(190,210,255,.25)%22 stroke-width=%221%22/%3E%3Cline x1=%2288%22 y1=%2228%22 x2=%2284%22 y2=%2251%22 stroke=%22rgba(190,210,255,.25)%22 stroke-width=%221%22/%3E%3Cline x1=%2293%22 y1=%22115%22 x2=%2289%22 y2=%22132%22 stroke=%22rgba(190,210,255,.25)%22 stroke-width=%221%22/%3E%3Cline x1=%22102%22 y1=%2250%22 x2=%2298%22 y2=%2273%22 stroke=%22rgba(190,210,255,.25)%22 stroke-width=%221%22/%3E%3Cline x1=%22190%22 y1=%224%22 x2=%22186%22 y2=%2224%22 stroke=%22rgba(190,210,255,.25)%22 stroke-width=%221%22/%3E%3Cline x1=%22155%22 y1=%2284%22 x2=%22151%22 y2=%2298%22 stroke=%22rgba(190,210,255,.25)%22 stroke-width=%221%22/%3E%3Cline x1=%22110%22 y1=%2228%22 x2=%22106%22 y2=%2245%22 stroke=%22rgba(190,210,255,.25)%22 stroke-width=%221%22/%3E%3Cline x1=%2256%22 y1=%22113%22 x2=%2252%22 y2=%22131%22 stroke=%22rgba(190,210,255,.25)%22 stroke-width=%221%22/%3E%3Cline x1=%2283%22 y1=%2222%22 x2=%2279%22 y2=%2240%22 stroke=%22rgba(190,210,255,.25)%22 stroke-width=%221%22/%3E%3Cline x1=%22161%22 y1=%2272%22 x2=%22157%22 y2=%2287%22 stroke=%22rgba(190,210,255,.25)%22 stroke-width=%221%22/%3E%3C/svg%3E"); background-size: 140px 140px; opacity: .8; animation: rain-fall-far .9s linear infinite; }
+@keyframes rain-fall { from { transform: translate(0, 0); } to { transform: translate(-40px, 200px); } }
+@keyframes rain-fall-far { from { transform: translate(0, 0); } to { transform: translate(-28px, 140px); } }
+body.theme-chuva #scene .vignette {
+  background:
+    linear-gradient(180deg, rgba(7, 6, 15, .55) 0%, rgba(7, 6, 15, 0) 30%, rgba(7, 6, 15, 0) 70%, rgba(7, 6, 15, .35) 100%),
+    radial-gradient(ellipse at center, transparent 55%, rgba(7, 6, 15, .6) 100%);
+}
+
+/* =====================================================================
+   Pixel: cenário em pixels grandes (céu em faixas, lua, nuvens andando
+   aos saltos, montanhas com neve, pinheiros e uma cabana com a luz acesa).
+   Interface de jogo antigo: cantos retos, bordas grossas, sombra dura.
+   ===================================================================== */
+body.theme-pixel {
+  --bg: #1b1444;
+  --bg-2: rgba(27, 20, 68, .9);
+  --bg-3: #0e0b29;
+  --text: #f4f0ff;
+  --muted: #a99fd6;
+  --brand: #ffd23f;
+  --brand-hover: #ffe27a;
+  --sun-1: #fff3b0;
+  --sun-2: #ffd23f;
+  --sun-3: #ff6b97;
+  --sunset: linear-gradient(#ffd23f, #ffd23f);
+  --accent: #ffd23f;
+  --accent-rgb: 255, 210, 63;
+  --deep-rgb: 14, 11, 41;
+  --panel-rgb: 27, 20, 68;
+  --modal-top: #251a53;
+  --sky: #0e0b29;
+  --preview:
+    linear-gradient(180deg, #0e0b29 0 30%, #251a53 30% 55%, #532d73 55% 72%, #2b2457 72% 86%, #0a0820 86%);
+  --px-font: "Cascadia Mono", Consolas, "Lucida Console", monospace;
+}
+body.theme-pixel #scene .pixel-scene { display: block; position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
+body.theme-pixel #scene .px-clouds { animation: px-clouds 80s steps(160) infinite; }
+@keyframes px-clouds { from { transform: translateX(0); } to { transform: translateX(320px); } }
+body.theme-pixel #scene .tw { animation: px-twinkle 2.4s steps(1) infinite; }
+body.theme-pixel #scene .tw1 { animation-delay: -.8s; animation-duration: 3.1s; }
+body.theme-pixel #scene .tw2 { animation-delay: -1.7s; animation-duration: 1.9s; }
+@keyframes px-twinkle { 0%, 60% { opacity: 1; } 61%, 100% { opacity: .2; } }
+body.theme-pixel #scene .px-window { animation: px-window 4s steps(1) infinite; }
+@keyframes px-window { 0%, 88% { fill: #ffd23f; } 89%, 92% { fill: #ffb43f; } 93%, 100% { fill: #ffd23f; } }
+body.theme-pixel #scene .px-smoke rect { animation: px-smoke 3s steps(3) infinite; }
+body.theme-pixel #scene .px-smoke rect:nth-child(2) { animation-delay: -1s; }
+body.theme-pixel #scene .px-smoke rect:nth-child(3) { animation-delay: -2s; }
+@keyframes px-smoke { from { transform: translateY(0); opacity: 1; } to { transform: translateY(-9px); opacity: 0; } }
+body.theme-pixel #scene .vignette { background: linear-gradient(180deg, rgba(14, 11, 41, .35), transparent 30%); }
+
+/* letras de jogo antigo */
+body.theme-pixel .live-section h2, body.theme-pixel .modal-head h3, body.theme-pixel .empty-title,
+body.theme-pixel #titlebar .brand, body.theme-pixel .btn.primary, body.theme-pixel .btn.danger,
+body.theme-pixel .live-badge, body.theme-pixel .tab, body.theme-pixel .seg button,
+body.theme-pixel .qp-label, body.theme-pixel .field-label, body.theme-pixel .audio-head,
+body.theme-pixel .live-card .preview .play, body.theme-pixel .my-live-title, body.theme-pixel .theme-opt {
+  font-family: var(--px-font); text-transform: uppercase; letter-spacing: .04em;
+}
+body.theme-pixel .live-section h2 {
+  font-size: 26px; font-weight: 700; color: #ffd23f; -webkit-text-fill-color: #ffd23f; background: none;
+  text-shadow: 3px 3px 0 #ff6b97, 6px 6px 0 rgba(14, 11, 41, .8);
+}
+body.theme-pixel .modal-head h3 { font-size: 20px; color: #ffd23f; -webkit-text-fill-color: #ffd23f; background: none; text-shadow: 2px 2px 0 #ff6b97; }
+body.theme-pixel .empty-title { font-size: 20px; text-shadow: 3px 3px 0 #0e0b29; }
+body.theme-pixel .empty-art { border-radius: 0; box-shadow: 6px 6px 0 #0e0b29; background: #ff6b97; }
+
+/* tudo de canto reto, borda grossa e sombra dura */
+body.theme-pixel .topbar, body.theme-pixel .bottombar { background: #0e0b29; backdrop-filter: none; }
+body.theme-pixel .topbar { border-bottom: 3px solid #251a53; }
+body.theme-pixel .bottombar { border-top: 3px solid #251a53; }
+body.theme-pixel .live-card {
+  border-radius: 0; border: 3px solid #0e0b29; background: #251a53; backdrop-filter: none;
+  box-shadow: 6px 6px 0 rgba(14, 11, 41, .85);
+}
+body.theme-pixel .live-card:hover {
+  border-color: #ffd23f; background: #2f2166; transform: translate(-2px, -2px);
+  box-shadow: 8px 8px 0 rgba(14, 11, 41, .9);
+}
+body.theme-pixel .live-card .preview { image-rendering: pixelated; }
+body.theme-pixel .live-card .preview .play { border-radius: 0; background: #0e0b29; backdrop-filter: none; font-size: 14px; }
+body.theme-pixel .live-badge { border-radius: 0; box-shadow: 2px 2px 0 #0e0b29; }
+body.theme-pixel .avatar { border-radius: 0; }
+body.theme-pixel .live-card .preview .avatar { box-shadow: 0 0 0 3px #fff, 4px 4px 0 3px #0e0b29; }
+body.theme-pixel .btn.primary {
+  border-radius: 0; background: #ffd23f; color: #0e0b29; font-size: 15px;
+  box-shadow: inset -3px -3px 0 #d9a514, inset 3px 3px 0 #fff0a8, 4px 4px 0 #0e0b29;
+}
+body.theme-pixel .btn.primary:hover { background: #ffe27a; filter: none; }
+body.theme-pixel .btn.primary:active { transform: translate(2px, 2px); box-shadow: inset -3px -3px 0 #d9a514, inset 3px 3px 0 #fff0a8, 2px 2px 0 #0e0b29; }
+body.theme-pixel .btn.big { font-size: 15px; }
+body.theme-pixel .btn.danger { border-radius: 0; box-shadow: inset -3px -3px 0 rgba(0, 0, 0, .3), 4px 4px 0 #0e0b29; font-size: 14px; }
+body.theme-pixel .modal-back { background: rgba(14, 11, 41, .7); backdrop-filter: none; }
+body.theme-pixel .modal {
+  border-radius: 0; border: 3px solid #ffd23f; background: #1b1444;
+  box-shadow: 8px 8px 0 #0e0b29;
+}
+body.theme-pixel .modal-foot { border-radius: 0; background: #0e0b29; }
+body.theme-pixel .tab { border-radius: 0; font-size: 13px; }
+body.theme-pixel .tab.active { background: #ffd23f; color: #0e0b29; }
+body.theme-pixel .seg { border-radius: 0; background: #0e0b29; }
+body.theme-pixel .seg button { border-radius: 0; font-size: 12px; }
+body.theme-pixel .seg button.on { background: #ffd23f; color: #0e0b29; }
+body.theme-pixel .source, body.theme-pixel .input, body.theme-pixel .theme-opt,
+body.theme-pixel .tile-info, body.theme-pixel .add-menu { border-radius: 0; }
+body.theme-pixel .source.selected { box-shadow: 4px 4px 0 #ffd23f; }
+body.theme-pixel .source img, body.theme-pixel .source .thumb { border-radius: 0; }
+body.theme-pixel .theme-opt { font-size: 10px; }
+body.theme-pixel .theme-opt.on { box-shadow: 3px 3px 0 #ffd23f; }
+body.theme-pixel .theme-swatch { border-radius: 0; }
+
+/* =====================================================================
    Temas Floresta, Vulcão e Galáxia + tema Personalizado.
    Mesmo esquema dos temas extras (theme-var): cada um define as variáveis e
    liga as camadas de cenário que usa. Tudo animado só com transform/opacity
