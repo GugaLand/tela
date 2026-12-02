@@ -79,6 +79,7 @@
       <span class="avatar" id="me-avatar"></span>
       <span class="me-name" id="me-name"></span>
     </button>
+    <input id="me-edit" class="input me-edit" maxlength="32" spellcheck="false" hidden title="Enter salva, Esc cancela">
     <div id="update-bar" class="update-bar" hidden>
       <span id="update-text"></span>
       <button id="btn-update" class="btn primary">Atualizar</button>
@@ -198,9 +199,9 @@
         <div class="qp-group">
           <span class="qp-label">Quadros por segundo</span>
           <div class="seg" id="seg-fps">
-            <button data-v="15">15</button>
             <button data-v="30">30</button>
             <button data-v="60">60</button>
+            <button data-v="120" title="Para monitor de 120 Hz ou mais. Pesa mais no PC e na internet.">120</button>
           </div>
         </div>
       </div>
@@ -234,9 +235,9 @@
         <div class="qp-group">
           <span class="qp-label">Quadros por segundo</span>
           <div class="seg" id="lq-fps">
-            <button data-v="15">15</button>
             <button data-v="30">30</button>
             <button data-v="60">60</button>
+            <button data-v="120" title="Para monitor de 120 Hz ou mais. Pesa mais no PC e na internet.">120</button>
           </div>
         </div>
       </div>

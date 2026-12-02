@@ -49,6 +49,10 @@ func buildLadder(nativeW, nativeH, targetH, targetFPS int) []Rung {
 	add(h, targetFPS, 0.7)
 	add(h, targetFPS, 0.5)
 	fps := targetFPS
+	if fps > 60 { // 120 fps: antes de cair para 30, tenta 60
+		fps = 60
+		add(h, fps, 0.7)
+	}
 	if fps > 30 {
 		fps = 30
 		add(h, fps, 0.6)

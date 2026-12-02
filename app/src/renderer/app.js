@@ -101,11 +101,17 @@ window.tela.onNetwork((n) => { $('#net-warning').hidden = n.ok; });
 const picker = { tab: 'windows', data: null, selected: null, timer: null, res: 1080, fps: 60 };
 
 // Padrão: 1080p60 com encoder de hardware, 720p30 sem. A última escolha é lembrada.
+// Opções: 30, 60 e 120 (o 15 saiu: estragava a imagem). Quem tinha 15 salvo vai para 30.
+function fpsOption(f) {
+  if (f == null) return null;
+  return f <= 30 ? 30 : f <= 60 ? 60 : 120;
+}
+
 async function initQuality() {
   const enc = await window.tela.getEncoder();
   const noHw = enc.hardware === false;
   picker.res = state.config.res ?? (noHw ? 720 : 1080);
-  picker.fps = state.config.fps ?? (noHw ? 30 : 60);
+  picker.fps = fpsOption(state.config.fps) ?? (noHw ? 30 : 60);
   renderSeg();
 }
 function renderSeg() {
@@ -248,7 +254,7 @@ $$('#lq-fps button').forEach((b) => b.addEventListener('click', () => { lq.fps =
 $('#btn-live-quality').addEventListener('click', () => {
   const b = state.broadcast || {};
   lq.res = b.res ?? state.config.res ?? 1080;
-  lq.fps = b.fps ?? state.config.fps ?? 60;
+  lq.fps = fpsOption(b.fps ?? state.config.fps) ?? 60;
   renderLq();
   show('live-quality');
 });
@@ -488,7 +494,7 @@ function removeSession(s) {
     hide('watch');
     $('#add-menu').hidden = true;
     window.tela.setFullscreen(false);
-    if (document.pictureInPictureElement) document.exitPictureInPicture().catch(() => {});
+    closePip();
     return;
   }
   layout();
@@ -730,25 +736,58 @@ document.addEventListener('keydown', (e) => {
   else if (matchesAccel(e, hk.mute)) { e.preventDefault(); $('#btn-mute').click(); }
 });
 
-// ---------- Janela flutuante (picture in picture) ----------
-// Um vídeo "fonte" fica escondido na página e vai para a janela flutuante do
-// Chromium (sempre por cima, dá para arrastar e redimensionar). Trocar de
-// transmissão só troca o que esse vídeo mostra: a janela continua aberta.
-const pip = { video: el('video'), canvas: el('canvas'), stream: null, active: false, labelUntil: 0, labelTimer: null };
+// ---------- Janela flutuante ----------
+// Uma janela nossa (sem moldura, sempre por cima; o main.js cuida dela). O
+// vídeo "fonte" fica escondido na página e, ao abrir, muda para dentro dela.
+// Trocar de transmissão só troca o que esse vídeo mostra: a janela continua.
+// (Antes era o picture in picture do Chromium, que desenha um ícone torto num
+// canto e não deixa redimensionar por ele.)
+const pip = { video: el('video'), canvas: el('canvas'), stream: null, active: false, win: null, labelUntil: 0, labelTimer: null };
 pip.video.className = 'pip-source';
 pip.video.muted = true;
 pip.video.playsInline = true;
 pip.canvas.width = 640;
 pip.canvas.height = 360;
 document.body.append(pip.video);
-pip.video.addEventListener('enterpictureinpicture', () => { pip.active = true; });
-pip.video.addEventListener('leavepictureinpicture', () => {
+pip.video.addEventListener('resize', () => {
+  if (pip.active && pip.video.videoWidth && pip.video.videoHeight) window.tela.pipAspect(pip.video.videoWidth / pip.video.videoHeight);
+});
+
+function openPipWindow() {
+  const w = window.open('about:blank', 'tela-pip');
+  if (!w) throw new Error('a janela não abriu');
+  const d = w.document;
+  d.title = 'Tela';
+  const css = d.createElement('link');
+  css.rel = 'stylesheet';
+  css.href = new URL('pip.css', location.href).href;
+  d.head.append(css);
+  const close = d.createElement('button');
+  close.className = 'pip-close';
+  close.title = 'Fechar (volta para a janela do Tela)';
+  close.innerHTML = CLOSE;
+  close.addEventListener('click', () => w.close());
+  d.body.append(pip.video, close);
+  pip.win = w;
+  pip.active = true;
+}
+
+function closePip() {
+  if (pip.win && !pip.win.closed) pip.win.close();
+}
+
+// Fechou (X, atalho ou parou de assistir): o vídeo volta para a página.
+function pipClosed() {
+  if (!pip.active) return;
   pip.active = false;
+  pip.win = null;
   pip.video.srcObject = null;
+  document.body.append(pip.video);
   // Ainda assistindo (fechou só a janela flutuante): volta para a tela grande,
   // mesmo que o Tela estivesse minimizado ou perto do relógio.
   if (isWatching()) window.tela.showWindow();
-});
+}
+window.tela.onPipClosed(pipClosed);
 
 // Quadro de aviso dentro da janela flutuante ("Assistindo: Beltrano").
 function pipCard(text) {
@@ -795,8 +834,8 @@ function liveOthers() {
 }
 
 async function togglePip() {
-  if (document.pictureInPictureElement) {
-    await document.exitPictureInPicture().catch(() => {});
+  if (pip.active) {
+    closePip();
     return;
   }
   if (!isWatching()) {
@@ -809,9 +848,9 @@ async function togglePip() {
   if (s && s.video.srcObject) pip.video.srcObject = s.video.srcObject;
   else pipCard(s ? `Conectando a ${s.entry.name}…` : 'Ninguém ao vivo agora');
   try {
-    await pip.video.play();
-    await pip.video.requestPictureInPicture();
-    pip.active = true;
+    openPipWindow();
+    await pip.video.play().catch(() => {});
+    if (pip.video.videoWidth) window.tela.pipAspect(pip.video.videoWidth / pip.video.videoHeight);
     syncPip();
   } catch (err) {
     window.tela.log('janela flutuante não abriu: ' + err.message);
@@ -1130,7 +1169,34 @@ function openSettings() {
   $('#set-name').focus();
 }
 $('#btn-settings').addEventListener('click', openSettings);
-$('#me').addEventListener('click', openSettings);
+
+// Clicar no seu nome (canto de cima) muda o nome ali mesmo; a engrenagem
+// continua abrindo as Configurações.
+$('#me').addEventListener('click', () => {
+  const input = $('#me-edit');
+  input.value = state.config.name;
+  $('#me').hidden = true;
+  input.hidden = false;
+  input.focus();
+  input.select();
+});
+async function finishMeEdit(save) {
+  const input = $('#me-edit');
+  if (input.hidden) return;
+  input.hidden = true;
+  $('#me').hidden = false;
+  const name = input.value.trim();
+  if (save && name && name !== state.config.name) {
+    state.config = await window.tela.setConfig({ name });
+    renderMe();
+  }
+}
+$('#me-edit').addEventListener('keydown', (e) => {
+  e.stopPropagation(); // Esc aqui só cancela o nome
+  if (e.key === 'Enter') finishMeEdit(true);
+  else if (e.key === 'Escape') finishMeEdit(false);
+});
+$('#me-edit').addEventListener('blur', () => finishMeEdit(true));
 $('#btn-logs').addEventListener('click', () => window.tela.openLogs());
 $$('.btn-report').forEach((b) => {
   const label = b.textContent;

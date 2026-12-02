@@ -55,6 +55,7 @@ body.fullscreen #titlebar { display: none; }
 }
 .me:hover { background: var(--bg-hover); }
 .me-name { font-weight: 600; color: var(--text-strong); }
+.input.me-edit { width: 240px; margin: 0; padding: 6px 10px; height: 40px; box-sizing: border-box; }
 .avatar {
   width: 32px; height: 32px; border-radius: 50%;
   display: grid; place-items: center;
@@ -166,7 +167,9 @@ body.fullscreen #titlebar { display: none; }
 @keyframes fade { from { opacity: 0; } }
 .modal {
   background: var(--bg); border-radius: var(--radius); width: min(860px, 94vw);
-  max-height: 92%; display: flex; flex-direction: column;
+  /* % não vale aqui (a altura do fundo é "automática" no grid): sem isto, em
+     janela pequena o fim das Configurações (e o Salvar) fica fora da tela. */
+  max-height: calc(100vh - 32px - 40px); display: flex; flex-direction: column;
   box-shadow: 0 8px 40px rgba(0,0,0,.5); animation: pop .14s ease;
 }
 @keyframes pop { from { transform: scale(.96); opacity: 0; } }
@@ -435,7 +438,12 @@ body.fullscreen .fs-off { display: block; }
 
 /* ---------- qualidade durante a transmissão ---------- */
 .lq-pick { margin-top: 8px; }
-.modal-body { overflow-y: auto; }
+.modal-body { overflow-y: auto; min-height: 0; }
+.modal-body::-webkit-scrollbar { width: 8px; }
+.modal-body::-webkit-scrollbar-track { background: transparent; }
+.modal-body::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, .18); border-radius: 4px; }
+.modal-body::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, .3); }
+.modal-head, .modal-foot, .modal .tabs, .modal .source-hint, .modal .audio-panel { flex-shrink: 0; }
 
 /* ---------- atalhos ---------- */
 .hotkeys { display: grid; gap: 6px; }

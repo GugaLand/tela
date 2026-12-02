@@ -669,9 +669,62 @@ function createWindow() {
       });
     }
   });
+  // Janela flutuante: a página abre (window.open 'tela-pip') e coloca o vídeo
+  // nela; aqui ela vira uma janela sem moldura, sempre por cima, que dá para
+  // arrastar e redimensionar por qualquer canto. Qualquer outra abertura é negada.
+  win.webContents.setWindowOpenHandler(({ frameName }) => (frameName === 'tela-pip'
+    ? { action: 'allow', overrideBrowserWindowOptions: pipWindowOptions() }
+    : { action: 'deny' }));
+  win.webContents.on('did-create-window', (child, { frameName }) => { if (frameName === 'tela-pip') setupPipWindow(child); });
   if (process.env.TELA_DEVTOOLS) win.webContents.openDevTools({ mode: 'detach' });
   if (!app.isPackaged && process.env.TELA_SHOT) devScreenshots();
 }
+
+// ---------- Janela flutuante ----------
+let pipWin = null;
+function pipWindowOptions() {
+  // Volta onde a pessoa deixou (se ainda couber numa tela); senão, canto de baixo à direita.
+  let b = config.pipBounds;
+  const fits = b && screen.getAllDisplays().some((d) => {
+    const a = d.workArea;
+    return b.x >= a.x - 50 && b.y >= a.y - 50 && b.x + b.width <= a.x + a.width + 50 && b.y + b.height <= a.y + a.height + 50;
+  });
+  if (!fits) {
+    const a = screen.getPrimaryDisplay().workArea;
+    b = { width: 480, height: 270 };
+    b.x = a.x + a.width - b.width - 24;
+    b.y = a.y + a.height - b.height - 24;
+  }
+  return {
+    ...b, minWidth: 240, minHeight: 135, frame: false, resizable: true, alwaysOnTop: true,
+    skipTaskbar: true, minimizable: false, maximizable: false, fullscreenable: false,
+    backgroundColor: '#000000', title: 'Tela — janela flutuante', show: false,
+  };
+}
+function setupPipWindow(child) {
+  pipWin = child;
+  pipRatio = 16 / 9;
+  child.setMenu(null);
+  child.setAlwaysOnTop(true, 'screen-saver'); // por cima até de jogo em tela cheia sem bordas
+  child.setAspectRatio(pipRatio);
+  child.showInactive(); // não tira o foco do jogo
+  const remember = () => { if (!child.isDestroyed()) { config.pipBounds = child.getBounds(); saveConfig(); } };
+  child.on('moved', remember);
+  child.on('resized', remember);
+  child.on('closed', () => {
+    if (pipWin === child) pipWin = null;
+    send('pip-closed');
+  });
+  log('janela flutuante aberta', JSON.stringify(child.getBounds()));
+}
+// Proporção do vídeo (só formatos de tela de verdade: de 4:3 a ultrawide).
+let pipRatio = 0;
+ipcMain.on('pip:aspect', (_e, r) => {
+  if (!pipWin || pipWin.isDestroyed() || !(r >= 1.3 && r <= 2.5) || Math.abs(r - pipRatio) < 0.01) return;
+  pipRatio = r;
+  pipWin.setAspectRatio(r);
+  log(`janela flutuante: proporção ${r.toFixed(2)}`);
+});
 
 function applyThemeToWindow() {
   if (!win || win.isDestroyed()) return;
@@ -750,6 +803,15 @@ function devScreenshots() {
       if (s.main === 'hotkey') runHotkey(s.action); // mesmo caminho do atalho global
       if (s.main === 'minimize') win.minimize();
       if (s.main === 'quit') { log('step quit'); app.quit(); } // como "Sair do Tela" na bandeja
+      if (s.main === 'pip') {
+        const p = pipWin && !pipWin.isDestroyed() ? pipWin : null;
+        log('step', JSON.stringify(p ? { pip: p.getBounds(), visivel: p.isVisible(), porCima: p.isAlwaysOnTop(), foco: p.isFocused() } : { pip: null }));
+        if (p && s.size) p.setSize(s.size[0], s.size[1]);
+      }
+      if (s.pipshot && pipWin && !pipWin.isDestroyed()) {
+        const img = await pipWin.webContents.capturePage();
+        fs.writeFileSync(path.join(dir, s.pipshot + '.png'), img.toPNG());
+      }
       if (s.main === 'fakelive') { broadcastInfo = { title: 'Tela inteira', viewers: 2, live: true }; updateTray(); }
       if (s.main === 'fakestop') { broadcastInfo = null; updateTray(); }
       if (s.main === 'tray') log('step', JSON.stringify({ dica: lastTrayTip, menu: lastTrayLabels }));
