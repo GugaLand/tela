@@ -23,7 +23,12 @@
     <div class="blobs"><span></span><span></span><span></span><span></span></div>
     <div class="sun-glow"></div>
     <div class="sun"></div>
+    <!-- efeitos de luz ("RTX"): cada tema liga os que usa -->
+    <div class="beams"></div>
+    <div class="orb"><span></span></div>
     <div class="sea"></div>
+    <div class="mirror"><span></span><span></span><span></span></div>
+    <div class="grid-floor"><span><i></i></span></div>
     <svg class="palms" viewBox="0 0 1600 600" preserveAspectRatio="xMidYMax slice">
       <defs>
         <path id="frond" d="M0 0 C50 -30 125 -24 196 32 C181 24 170 26 156 20 L162 37 C145 25 132 22 116 16 L120 33 C103 21 88 16 72 12 L74 27 C57 17 40 10 0 7 Z"/>
@@ -50,6 +55,20 @@
       <path class="snow" d="M316 154L348 132 381 154 368 150 357 157 346 149 334 156 325 150zM806 128L842 102 882 128 869 123 857 131 845 122 832 130 818 123zM1041 152L1078 134 1108 152 1097 149 1087 155 1076 148 1064 154 1052 148z"/>
       <path class="near" d="M0 400V296l150-42 130 54 140-74 140 66 140-36 140 56 140-64 140 46 140-58 140 66 120-34 80 22v102z"/>
     </svg>
+    <div class="lake"><span></span><span></span></div>
+    <div class="caustics"><span></span><span></span></div>
+    <div class="school"><svg viewBox="0 0 220 70"><path d="M0 0c8-6 20-6 28 0-8 6-20 6-28 0zm0 0-8-6v12z" transform="translate(30 20)"/><path d="M0 0c8-6 20-6 28 0-8 6-20 6-28 0zm0 0-8-6v12z" transform="translate(70 34) scale(.8)"/><path d="M0 0c8-6 20-6 28 0-8 6-20 6-28 0zm0 0-8-6v12z" transform="translate(110 16) scale(.9)"/><path d="M0 0c8-6 20-6 28 0-8 6-20 6-28 0zm0 0-8-6v12z" transform="translate(140 44) scale(.7)"/><path d="M0 0c8-6 20-6 28 0-8 6-20 6-28 0zm0 0-8-6v12z" transform="translate(178 28) scale(.85)"/><path d="M0 0c8-6 20-6 28 0-8 6-20 6-28 0zm0 0-8-6v12z" transform="translate(56 56) scale(.6)"/></svg></div>
+    <svg class="kelp" viewBox="0 0 1600 300" preserveAspectRatio="xMidYMax slice">
+      <path d="M470 300c-14-50 16-90 0-140s14-80 2-130"/><path class="thin" d="M505 300c10-40-14-70 2-110s-8-60 4-90"/>
+      <path d="M640 300c12-40-12-80 4-120s-10-70 2-100"/><path class="thin" d="M820 300c8-30-8-56 4-84"/>
+      <path d="M1010 300c-12-50 14-90 0-140s12-70 0-110"/><path class="thin" d="M1045 300c10-36-10-66 4-100s-8-50 2-80"/>
+      <path d="M1170 300c14-44-14-84 2-130s-10-80 4-120"/><path class="thin" d="M1205 300c-8-40 12-70-2-110"/>
+    </svg>
+    <svg class="seabed" viewBox="0 0 1600 300" preserveAspectRatio="xMidYMax slice">
+      <path class="far" d="M0 300V214c160-30 300 14 460-10s300-40 480-8 320 22 460-6 160-16 200-8v110z"/>
+      <path class="near" d="M0 300v-56c180-20 340 10 520-4s320-26 500-4 380 14 580-10v74z"/>
+      <path class="rock" d="M220 262c10-26 40-34 64-22 14-14 40-10 48 8 12 2 18 10 18 22zM1080 266c8-20 34-28 52-16 16-10 36-4 42 12z"/>
+    </svg>
     <div class="bubbles"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
     <div class="petals"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
     <svg class="branch" viewBox="0 0 640 320" preserveAspectRatio="xMaxYMin meet">
@@ -73,23 +92,55 @@
       </g>
     </svg>
     <!-- camadas dos temas Floresta, Vulcão e Galáxia (escondidas nos outros) -->
-    <svg class="planet" viewBox="0 0 300 300">
-      <defs>
-        <radialGradient id="planet-g" cx="35%" cy="30%" r="75%">
-          <stop offset="0" stop-color="#e2ccff"/><stop offset=".45" stop-color="#8a63f0"/><stop offset="1" stop-color="#1d0e48"/>
-        </radialGradient>
-      </defs>
-      <g transform="rotate(-18 150 150)">
-        <ellipse class="ring" cx="150" cy="150" rx="140" ry="32"/>
-        <circle cx="150" cy="150" r="78" fill="url(#planet-g)"/>
-        <path class="ring" d="M10 150A140 32 0 0 0 290 150"/>
-      </g>
-    </svg>
+    <div class="planet-box">
+      <svg class="planet" viewBox="0 0 300 300">
+        <defs>
+          <radialGradient id="planet-g" cx="35%" cy="30%" r="75%">
+            <stop offset="0" stop-color="#f0e2ff"/><stop offset=".35" stop-color="#9a74f5"/><stop offset=".75" stop-color="#4a2aa8"/><stop offset="1" stop-color="#1d0e48"/>
+          </radialGradient>
+          <radialGradient id="planet-atm">
+            <stop offset=".74" stop-color="#b388ff" stop-opacity="0"/><stop offset=".82" stop-color="#d4b8ff" stop-opacity=".55"/><stop offset="1" stop-color="#b388ff" stop-opacity="0"/>
+          </radialGradient>
+          <radialGradient id="planet-glow">
+            <stop offset=".5" stop-color="#b388ff" stop-opacity=".35"/><stop offset="1" stop-color="#b388ff" stop-opacity="0"/>
+          </radialGradient>
+          <radialGradient id="planet-shade" cx="78%" cy="82%" r="75%">
+            <stop offset="0" stop-color="#05030f" stop-opacity=".9"/><stop offset=".6" stop-color="#05030f" stop-opacity="0"/>
+          </radialGradient>
+          <linearGradient id="planet-bands" x1="0" y1="0" x2="0" y2="1">
+            <stop offset=".3" stop-color="#fff" stop-opacity="0"/><stop offset=".34" stop-color="#fff" stop-opacity=".14"/><stop offset=".4" stop-color="#fff" stop-opacity="0"/>
+            <stop offset=".55" stop-color="#ff9be0" stop-opacity="0"/><stop offset=".6" stop-color="#ff9be0" stop-opacity=".18"/><stop offset=".68" stop-color="#ff9be0" stop-opacity="0"/>
+          </linearGradient>
+          <linearGradient id="ring-g" x1="0" x2="1">
+            <stop offset="0" stop-color="#ffd1f0" stop-opacity=".15"/><stop offset=".3" stop-color="#ffd1f0" stop-opacity=".9"/><stop offset=".7" stop-color="#a9d8ff" stop-opacity=".85"/><stop offset="1" stop-color="#a9d8ff" stop-opacity=".15"/>
+          </linearGradient>
+        </defs>
+        <g transform="rotate(-18 150 150)">
+          <circle cx="150" cy="150" r="146" fill="url(#planet-glow)"/>
+          <circle cx="150" cy="150" r="100" fill="url(#planet-atm)"/>
+          <ellipse class="ring" cx="150" cy="150" rx="140" ry="32"/>
+          <ellipse class="ring thin" cx="150" cy="150" rx="122" ry="27"/>
+          <circle cx="150" cy="150" r="78" fill="url(#planet-g)"/>
+          <circle cx="150" cy="150" r="78" fill="url(#planet-bands)"/>
+          <circle cx="150" cy="150" r="78" fill="url(#planet-shade)"/>
+          <path class="ring" d="M10 150A140 32 0 0 0 290 150"/>
+          <path class="ring thin" d="M28 150A122 27 0 0 0 272 150"/>
+        </g>
+      </svg>
+    </div>
     <div class="shoot"></div>
     <svg class="forest" viewBox="0 0 1600 400" preserveAspectRatio="xMidYMax slice">
       <defs>
         <path id="pine" d="M0-200-30-140h16l-32 50h24l-38 60h52V0h16v-30h52l-38-60h24l-32-50h16z"/>
       </defs>
+      <defs>
+        <radialGradient id="moon-halo"><stop offset="0" stop-color="#f3f7d9" stop-opacity=".5"/><stop offset=".25" stop-color="#cfe8c0" stop-opacity=".18"/><stop offset="1" stop-color="#cfe8c0" stop-opacity="0"/></radialGradient>
+        <linearGradient id="moon-ray" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e8f5d0" stop-opacity=".16"/><stop offset="1" stop-color="#e8f5d0" stop-opacity="0"/></linearGradient>
+      </defs>
+      <g class="moonrays" fill="url(#moon-ray)">
+        <path d="M1228 80 1040 400h70z"/><path d="M1236 84 1150 400h46z"/><path d="M1246 84 1290 400h60z"/><path d="M1254 80 1440 400h40z"/>
+      </g>
+      <circle class="halo" cx="1240" cy="70" r="190" fill="url(#moon-halo)"/>
       <circle class="moon" cx="1240" cy="70" r="34"/>
       <g class="far">
         <use href="#pine" transform="translate(40 330) scale(.7)"/><use href="#pine" transform="translate(130 340) scale(.9)"/>
@@ -109,7 +160,10 @@
         <path d="M0 400v-28c260-14 520 6 800-4s540 10 800-2v34z"/>
       </g>
     </svg>
+    <div class="plume"><span></span><span></span><span></span><span></span><span></span><b></b><i></i></div>
     <svg class="volcano" viewBox="0 0 1600 400" preserveAspectRatio="xMidYMax slice">
+      <defs><radialGradient id="crater-glow"><stop offset="0" stop-color="#ffb347" stop-opacity=".75"/><stop offset=".35" stop-color="#ff5a1e" stop-opacity=".3"/><stop offset="1" stop-color="#ff3d1e" stop-opacity="0"/></radialGradient></defs>
+      <ellipse class="glow" cx="800" cy="172" rx="380" ry="170" fill="url(#crater-glow)"/>
       <path class="ridge" d="M0 400V292l170-44 150 34 170-56 110 30 90-16 340 0 120-26 160 50 150-36 140 40v222z"/>
       <path class="cone" d="M380 400 722 170c23-10 48 2 78 6 30-4 55-16 78-6l342 230z"/>
       <ellipse class="crater" cx="800" cy="172" rx="80" ry="9"/>
@@ -795,6 +849,7 @@
       <rect x="161" y="146" width="5" height="1" fill="#0a0820"/><rect x="163" y="144" width="1" height="5" fill="#0a0820"/>
       <g class="px-smoke" fill="#4a3d7a"><rect x="165" y="122" width="2" height="2"/><rect x="167" y="118" width="2" height="2"/><rect x="166" y="114" width="3" height="2"/></g>
       </svg>
+    <div class="haze"><span></span><span></span><span></span></div>
     <div class="sparks"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
     <div class="vignette"></div>
   </div>
