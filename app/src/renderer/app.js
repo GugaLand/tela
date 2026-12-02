@@ -1165,6 +1165,9 @@ function openSettings() {
   if (swDecodeAtStart === null) swDecodeAtStart = state.config.softwareDecode === true;
   $('#set-swdecode').checked = state.config.softwareDecode === true;
   $('#swdecode-msg').hidden = $('#set-swdecode').checked === swDecodeAtStart;
+  const uh = [-1, 0, 1, 3, 6, 12, 24].includes(state.config.updateHours) ? state.config.updateHours : 6;
+  $('#set-update-hours').value = String(uh);
+  $('#check-update-msg').hidden = true;
   show('settings');
   $('#set-name').focus();
 }
@@ -1219,6 +1222,28 @@ $('#set-swdecode').addEventListener('change', async () => {
   $('#swdecode-msg').hidden = on === swDecodeAtStart;
 });
 $('#btn-relaunch').addEventListener('click', () => window.tela.relaunch());
+
+// Configurações > Atualizações: de quanto em quanto tempo procurar (vale na hora).
+$('#set-update-hours').addEventListener('change', async () => {
+  state.config = await window.tela.setConfig({ updateHours: Number($('#set-update-hours').value) });
+});
+$('#btn-check-update').addEventListener('click', async () => {
+  const msg = $('#check-update-msg');
+  const btn = $('#btn-check-update');
+  btn.disabled = true;
+  msg.hidden = false;
+  msg.textContent = 'Procurando…';
+  const r = await window.tela.checkUpdate();
+  btn.disabled = false;
+  msg.textContent = r.status === 'new' ? `Saiu a versão ${r.version}! Use o botão Atualizar lá em cima.`
+    : r.status === 'current' ? `Você já está na versão mais nova (${r.version}).`
+    : r.status === 'off' ? 'Em modo de desenvolvimento o Tela não procura atualização.'
+    : `Não deu para procurar agora: ${r.error || 'sem resposta'}.`;
+});
+
+// Créditos: a largura de cada barra (style="" no HTML é bloqueado pela CSP).
+$$('.credit-bar i').forEach((i) => { i.style.width = `${i.dataset.pct}%`; });
+window.tela.getVersion().then((v) => { $('#app-version').textContent = `Tela ${v}`; });
 
 // Atualização automática: o main avisa quando sai versão nova no GitHub.
 function showUpdate(u) {

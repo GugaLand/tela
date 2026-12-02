@@ -294,6 +294,22 @@
         <span>Ao fechar a janela, continuar aberto perto do relógio<br><span class="muted">Clique no ícone do Tela ali para abrir de novo.</span></span>
       </label>
 
+      <div class="field-label theme-label">Atualizações</div>
+      <div class="update-row">
+        <label for="set-update-hours">Procurar versão nova</label>
+        <select id="set-update-hours" class="input">
+          <option value="0">Só ao abrir o Tela</option>
+          <option value="1">A cada 1 hora</option>
+          <option value="3">A cada 3 horas</option>
+          <option value="6">A cada 6 horas</option>
+          <option value="12">A cada 12 horas</option>
+          <option value="24">Uma vez por dia</option>
+          <option value="-1">Nunca (só pelo botão)</option>
+        </select>
+        <button id="btn-check-update" class="link">Procurar agora</button>
+      </div>
+      <p id="check-update-msg" class="muted check-update-msg" hidden></p>
+
       <div class="field-label theme-label">Atalhos</div>
       <div class="hotkeys">
         <div class="hk-row"><span>Tela cheia</span><button class="hk" data-hk="fullscreen"></button></div>
@@ -322,6 +338,14 @@
         </label>
         <p id="swdecode-msg" class="muted" hidden>Para valer, o Tela precisa reabrir. <button id="btn-relaunch" class="link">Reabrir agora</button></p>
       </details>
+
+      <div class="field-label theme-label">Créditos</div>
+      <div class="credits">
+        <div class="credit"><span class="credit-name">Migeu</span><span class="credit-bar"><i data-pct="10"></i></span><b>10%</b></div>
+        <div class="credit"><span class="credit-name">Claude</span><span class="credit-bar"><i data-pct="89"></i></span><b>89%</b></div>
+        <div class="credit"><span class="credit-name">Tio Panhas</span><span class="credit-bar"><i data-pct="1"></i></span><b>1%</b></div>
+      </div>
+      <p class="muted app-version" id="app-version"></p>
     </div>
     <div class="modal-foot">
       <div class="spacer"></div>

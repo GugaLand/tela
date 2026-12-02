@@ -422,22 +422,39 @@ function compareVersions(a, b) {
 }
 
 async function checkUpdate() {
-  if ((!app.isPackaged && !process.env.TELA_UPDATE_TEST) || updating) return;
+  // Devolve { status: 'new' | 'current' | 'error' | 'off', version?, error? }
+  // (o botão "Procurar agora" das Configurações mostra isso).
+  if (updating) return { status: 'new', version: updateInfo && updateInfo.version };
+  if (!app.isPackaged && !process.env.TELA_UPDATE_TEST) return { status: 'off' };
   try {
     const res = await net.fetch(UPDATE_API, { headers: { 'User-Agent': 'Tela', Accept: 'application/vnd.github+json' } });
-    if (!res.ok) { log(`atualização: GitHub respondeu ${res.status}`); return; }
+    if (!res.ok) { log(`atualização: GitHub respondeu ${res.status}`); return { status: 'error', error: `o GitHub respondeu ${res.status}` }; }
     const r = await res.json();
     const version = String(r.tag_name || '').replace(/^v/, '');
     const asset = (r.assets || []).find((a) => a.name === 'Tela.exe');
     const mine = process.env.TELA_UPDATE_TEST || app.getVersion(); // teste: fingir ser uma versão antiga
-    if (!asset || compareVersions(parseVersion(version), parseVersion(mine)) <= 0) return;
+    if (!asset || compareVersions(parseVersion(version), parseVersion(mine)) <= 0) return { status: 'current', version: mine };
     if (!updateInfo || updateInfo.version !== version) log(`atualização: Tela ${version} disponível (esta é ${mine})`);
     updateInfo = { version, url: asset.browser_download_url, size: asset.size || 0, digest: asset.digest || '' };
     send('update', { version });
+    return { status: 'new', version };
   } catch (e) {
     log('atualização: não deu para verificar:', e.message);
+    return { status: 'error', error: e.message };
   }
 }
+
+// De quanto em quanto tempo procurar (Configurações): horas; 0 = só ao abrir o
+// Tela; -1 = nunca (só pelo botão "Procurar agora"). Padrão: 6 h.
+const UPDATE_HOURS = [-1, 0, 1, 3, 6, 12, 24];
+const updateHours = () => (UPDATE_HOURS.includes(config.updateHours) ? config.updateHours : 6);
+let updateTimer = null;
+function scheduleUpdates() {
+  clearInterval(updateTimer);
+  updateTimer = updateHours() > 0 ? setInterval(checkUpdate, updateHours() * 3600 * 1000) : null;
+}
+ipcMain.handle('update:check', () => checkUpdate());
+ipcMain.handle('app:version', () => app.getVersion());
 
 async function downloadUpdate(info, file) {
   const res = await net.fetch(info.url, { headers: { 'User-Agent': 'Tela' } });
@@ -530,6 +547,7 @@ ipcMain.handle('config:set', (_e, patch) => {
   if (peersChanged) startDiscover();
   if (patch.theme) applyThemeToWindow();
   if (patch.hotkeys) registerGlobalHotkeys();
+  if ('updateHours' in patch) { log(`configuração: procurar atualização ${updateHours() > 0 ? `a cada ${updateHours()} h` : updateHours() === 0 ? 'só ao abrir' : 'nunca'}`); scheduleUpdates(); }
   return config;
 });
 ipcMain.handle('hotkeys:status', () => hotkeyStatus);
@@ -857,8 +875,8 @@ app.whenReady().then(() => {
   const fromUpdate = launcherPath && path.resolve(launcherPath).toLowerCase().startsWith(updateDir().toLowerCase());
   if (process.argv.some((x) => /^"?--tela-replace=/.test(x))) finishUpdate();
   else if (!fromUpdate) fs.promises.rm(updateDir(), { recursive: true, force: true }).catch(() => {});
-  setTimeout(checkUpdate, 8000);
-  setInterval(checkUpdate, 6 * 3600 * 1000);
+  if (updateHours() !== -1) setTimeout(checkUpdate, 8000);
+  scheduleUpdates();
 });
 
 app.on('window-all-closed', () => {

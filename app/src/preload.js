@@ -31,6 +31,8 @@ contextBridge.exposeInMainWorld('tela', {
   diagState: (st) => ipcRenderer.send('diag:state', st),
   relaunch: () => ipcRenderer.invoke('app:relaunch'),
   getUpdate: () => ipcRenderer.invoke('update:get'),
+  checkUpdate: () => ipcRenderer.invoke('update:check'),
+  getVersion: () => ipcRenderer.invoke('app:version'),
   installUpdate: () => ipcRenderer.invoke('update:install'),
   onUpdate: on('update'),
   onUpdateProgress: on('update-progress'),

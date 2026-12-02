@@ -459,6 +459,19 @@ body.fullscreen .fs-off { display: block; }
 .hk.capturing { border-color: var(--brand); color: var(--brand); animation: hk-blink 1s ease-in-out infinite; }
 @keyframes hk-blink { 50% { opacity: .55; } }
 .hk-msg { color: #fa777c; font-size: 13px; margin: 8px 0 0; }
+/* ---------- atualizações e créditos (Configurações) ---------- */
+.update-row { display: flex; align-items: center; gap: 12px; font-size: 14px; }
+.update-row label { flex: none; }
+.update-row select.input { flex: 1; padding: 8px 10px; cursor: pointer; color-scheme: dark; }
+.update-row .link { margin: 0; flex: none; }
+.check-update-msg { font-size: 12px; margin: 8px 0 0; }
+.credits { display: grid; gap: 8px; font-size: 14px; }
+.credit { display: grid; grid-template-columns: 90px 1fr 40px; align-items: center; gap: 10px; }
+.credit-name { color: var(--text-strong); font-weight: 600; }
+.credit-bar { height: 8px; border-radius: 4px; background: rgba(255, 255, 255, .08); overflow: hidden; }
+.credit-bar i { display: block; height: 100%; min-width: 3px; border-radius: 4px; background: var(--brand); }
+.credit b { text-align: right; color: var(--text-strong); }
+.app-version { font-size: 12px; margin: 14px 0 0; text-align: center; }
 .hk-help { font-size: 12px; margin: 8px 0 0; }
 .hk-help .link { margin: 0 0 0 6px; }
 
