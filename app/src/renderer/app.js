@@ -589,7 +589,7 @@ function connect(s, ipIndex) {
   };
   ws.onmessage = async (ev) => {
     const msg = JSON.parse(ev.data);
-    if (msg.type === 'end') { s.ended = true; refreshLive(); return; } // quem transmitia parou de propósito
+    if (msg.type === 'end') { s.ended = true; refreshLive(); ws.close(); return; } // quem transmitia parou de propósito
     if (msg.type === 'offer') {
       await pc.setRemoteDescription({ type: 'offer', sdp: msg.sdp });
       const answer = await pc.createAnswer();
@@ -598,13 +598,23 @@ function connect(s, ipIndex) {
       ws.send(JSON.stringify({ type: 'answer', sdp: pc.localDescription.sdp }));
     }
   };
+  let opened = false;
+  ws.onopen = () => { opened = true; s.unreachable = 0; };
+  // PC de quem transmitia desligado/sem rede: a conexão nem recusa, fica pendurada.
+  setTimeout(() => { if (!opened && ws.readyState === WebSocket.CONNECTING) ws.close(); }, 5000);
   ws.onclose = () => {
     pc.close();
     if (s.closed) return;
     refreshLive();
     const stillLive = (state.discovered || []).some((a) => a.id === s.entry.id);
     s.retries++;
-    if (s.ended || (!stillLive && s.retries > 2)) {
+    // Nem abriu a conexão: o Tela de quem transmitia não está mais lá (fechou,
+    // travou ou o PC desligou sem avisar). 4 seguidas (~6 s) = terminou; dá
+    // tempo de a transmissão reiniciar sozinha se o helper tiver caído.
+    if (!opened) s.unreachable = (s.unreachable || 0) + 1;
+    const why = s.ended ? 'avisou que parou' : !stillLive && s.retries > 2 ? 'saiu da lista' : s.unreachable >= 4 ? 'não responde mais' : '';
+    if (why) {
+      window.tela.log(`${s.entry.name}: a transmissão terminou (${why})`);
       setTileStatus(s, 'A transmissão terminou.', true);
       s.video.srcObject = null;
       setTimeout(() => removeSession(s), 2500);

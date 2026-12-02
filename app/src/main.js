@@ -335,6 +335,7 @@ function startBroadcast(opts, restart = false) {
     '-audio-exclude', (config.audioExclude || []).join(',')];
   if (config.encoder) args.push('-encoder', config.encoder);
   if (!app.isPackaged && process.env.TELA_PORT) args.push('-port', process.env.TELA_PORT); // só testes
+  if (!app.isPackaged && process.env.TELA_TEST_IP) args.push('-ip', process.env.TELA_TEST_IP); // teste sem aparecer para os amigos
   if (opts.kind === 'window') args.push('-hwnd', String(opts.hwnd));
   else args.push('-monitor', String(opts.monitorIndex ?? 0));
   broadcastInfo = { title: opts.title, viewers: 0, starting: true, res: opts.res ?? 1080, fps: opts.fps ?? 60 };
@@ -383,9 +384,22 @@ function stopBroadcast() {
   const b = broadcast;
   broadcast = null;
   broadcastInfo = null;
-  b.stdin.end(); // o helper encerra sozinho (e o ffmpeg junto)
+  // O helper encerra sozinho (e o ffmpeg junto), avisando antes quem assiste.
+  const exited = new Promise((r) => { if (b.exitCode !== null) r(); else b.once('exit', r); });
+  stoppingHelpers.add(exited);
+  exited.then(() => stoppingHelpers.delete(exited));
+  b.stdin.end();
   setTimeout(() => { try { b.kill(); } catch {} }, 2000);
   send('broadcast', null);
+}
+
+// O Windows encerra o helper junto com o Tela. Se o Tela fechar logo depois de
+// parar a transmissão, o aviso "terminou" não sai e quem assiste fica em
+// "Reconectando…". Então, antes de fechar, espera o helper se despedir (até 2 s).
+const stoppingHelpers = new Set();
+function helpersGone(maxMs = 2000) {
+  if (!stoppingHelpers.size) return Promise.resolve();
+  return Promise.race([Promise.all([...stoppingHelpers]), new Promise((r) => setTimeout(r, maxMs))]);
 }
 
 // ---------- Atualização automática (releases do GitHub) ----------
@@ -524,7 +538,7 @@ ipcMain.handle('app:relaunch', () => {
   log('reabrindo o Tela a pedido (configuração nova)');
   stopBroadcast();
   app.relaunch();
-  setTimeout(() => app.exit(0), 300);
+  helpersGone().then(() => app.exit(0));
   return true;
 });
 // Enquanto a pessoa grava um atalho novo, os globais ficam desligados (senão o
@@ -671,7 +685,16 @@ let tray = null;
 let lastTrayLabels = [];
 let lastTrayTip = '';
 let quitting = false;
-app.on('before-quit', () => { quitting = true; });
+let quitReady = false;
+app.on('before-quit', (e) => {
+  quitting = true;
+  if (quitReady || (!broadcast && !stoppingHelpers.size)) return;
+  // Transmitindo: para primeiro e só fecha depois que o helper avisou quem assiste.
+  e.preventDefault();
+  log('fechando o Tela: encerrando a transmissão antes');
+  stopBroadcast();
+  helpersGone().then(() => { quitReady = true; app.quit(); });
+});
 
 function createTray() {
   // A bandeja usa 16 px (zoom 100%), 24 px (150%) ou 32 px (200%): entrega as três
@@ -726,6 +749,7 @@ function devScreenshots() {
       if (s.main === 'show') showWindow();
       if (s.main === 'hotkey') runHotkey(s.action); // mesmo caminho do atalho global
       if (s.main === 'minimize') win.minimize();
+      if (s.main === 'quit') { log('step quit'); app.quit(); } // como "Sair do Tela" na bandeja
       if (s.main === 'fakelive') { broadcastInfo = { title: 'Tela inteira', viewers: 2, live: true }; updateTray(); }
       if (s.main === 'fakestop') { broadcastInfo = null; updateTray(); }
       if (s.main === 'tray') log('step', JSON.stringify({ dica: lastTrayTip, menu: lastTrayLabels }));
