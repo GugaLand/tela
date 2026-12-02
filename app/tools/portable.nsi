@@ -77,5 +77,7 @@ Section
     BgImage::Destroy
   ${EndIf}
   ${GetParameters} $R0
-  Exec '"$INSTDIR\Tela.exe" $R0'
+  ; --tela-launcher: onde está este Tela.exe, para a atualização automática
+  ; trocar o arquivo que a pessoa realmente abre.
+  Exec '"$INSTDIR\Tela.exe" "--tela-launcher=$EXEPATH" $R0'
 SectionEnd

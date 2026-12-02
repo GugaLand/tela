@@ -1,6 +1,7 @@
 'use strict';
 // Processo principal do Electron: janela, helper nativo, seleção de captura.
-const { app, BrowserWindow, ipcMain, desktopCapturer, screen, shell, Tray, Menu, nativeImage, globalShortcut, clipboard } = require('electron');
+const { app, BrowserWindow, ipcMain, desktopCapturer, screen, shell, Tray, Menu, nativeImage, globalShortcut, clipboard, net } = require('electron');
+const crypto = require('crypto');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -24,7 +25,19 @@ if (devSecondInstance) {
 } else if (!app.requestSingleInstanceLock()) {
   app.quit();
 }
-app.on('second-instance', () => showWindow());
+app.on('second-instance', (_e, argv) => {
+  const l = launcherFromArgv(argv);
+  if (l) launcherPath = l;
+  showWindow();
+});
+
+// Caminho do Tela.exe (lançador portátil) que a pessoa abriu: a atualização
+// automática troca esse arquivo, para a próxima abertura já ser a versão nova.
+function launcherFromArgv(argv) {
+  const a = (argv || []).find((x) => /^"?--tela-launcher=/.test(x));
+  return a ? a.replace(/^"?--tela-launcher=/, '').replace(/"$/, '') : null;
+}
+let launcherPath = launcherFromArgv(process.argv);
 
 // "Decodificar o vídeo pelo processador" (Configurações): em alguns PCs o
 // decodificador da placa de vídeo não aceita a transmissão de certos amigos e
@@ -375,6 +388,123 @@ function stopBroadcast() {
   send('broadcast', null);
 }
 
+// ---------- Atualização automática (releases do GitHub) ----------
+// Ao abrir e a cada 6 h, olha a última release normal (pre-release não conta).
+// Se for mais nova, a tela inicial mostra "Atualizar": baixa o Tela.exe novo,
+// confere o tamanho e o sha256, fecha este e troca o arquivo que a pessoa abriu.
+const UPDATE_API = 'https://api.github.com/repos/GugaLand/tela/releases/latest';
+const updateDir = () => path.join(process.env.LOCALAPPDATA || app.getPath('temp'), 'Tela', 'atualizacao');
+let updateInfo = null;
+let updating = false;
+
+function parseVersion(v) {
+  const m = /(\d+)\.(\d+)\.(\d+)/.exec(String(v || ''));
+  return m ? m.slice(1).map(Number) : null;
+}
+function compareVersions(a, b) {
+  if (!a || !b) return 0;
+  for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] - b[i];
+  return 0;
+}
+
+async function checkUpdate() {
+  if ((!app.isPackaged && !process.env.TELA_UPDATE_TEST) || updating) return;
+  try {
+    const res = await net.fetch(UPDATE_API, { headers: { 'User-Agent': 'Tela', Accept: 'application/vnd.github+json' } });
+    if (!res.ok) { log(`atualização: GitHub respondeu ${res.status}`); return; }
+    const r = await res.json();
+    const version = String(r.tag_name || '').replace(/^v/, '');
+    const asset = (r.assets || []).find((a) => a.name === 'Tela.exe');
+    const mine = process.env.TELA_UPDATE_TEST || app.getVersion(); // teste: fingir ser uma versão antiga
+    if (!asset || compareVersions(parseVersion(version), parseVersion(mine)) <= 0) return;
+    if (!updateInfo || updateInfo.version !== version) log(`atualização: Tela ${version} disponível (esta é ${mine})`);
+    updateInfo = { version, url: asset.browser_download_url, size: asset.size || 0, digest: asset.digest || '' };
+    send('update', { version });
+  } catch (e) {
+    log('atualização: não deu para verificar:', e.message);
+  }
+}
+
+async function downloadUpdate(info, file) {
+  const res = await net.fetch(info.url, { headers: { 'User-Agent': 'Tela' } });
+  if (!res.ok || !res.body) throw new Error(`download respondeu ${res.status}`);
+  const total = info.size || Number(res.headers.get('content-length')) || 0;
+  const tmp = file + '.baixando';
+  const out = fs.createWriteStream(tmp);
+  const hash = crypto.createHash('sha256');
+  let got = 0;
+  let lastSent = 0;
+  try {
+    const reader = res.body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      got += value.length;
+      hash.update(value);
+      if (!out.write(value)) await new Promise((r) => out.once('drain', r));
+      if (Date.now() - lastSent > 250) { lastSent = Date.now(); send('update-progress', { got, total }); }
+    }
+  } finally {
+    await new Promise((r) => out.end(r));
+  }
+  if (total && got !== total) throw new Error(`veio incompleto (${got} de ${total} bytes)`);
+  if (info.digest.startsWith('sha256:') && hash.digest('hex') !== info.digest.slice(7).toLowerCase()) {
+    throw new Error('o arquivo baixado não confere com o do GitHub');
+  }
+  fs.renameSync(tmp, file);
+}
+
+ipcMain.handle('update:get', () => (updateInfo ? { version: updateInfo.version } : null));
+ipcMain.handle('update:install', async () => {
+  if (!updateInfo || updating) return false;
+  updating = true;
+  const info = updateInfo;
+  const file = path.join(updateDir(), `Tela-${info.version}.exe`);
+  try {
+    fs.mkdirSync(updateDir(), { recursive: true });
+    log(`atualização: baixando Tela ${info.version}`);
+    await downloadUpdate(info, file);
+  } catch (e) {
+    updating = false;
+    try { fs.rmSync(file + '.baixando', { force: true }); } catch {}
+    log('atualização: falhou:', e.message);
+    send('update-progress', { error: e.message });
+    return false;
+  }
+  // Quando este Tela terminar de fechar, o Electron abre o Tela.exe baixado; a
+  // versão nova, já aberta, copia a si mesma por cima do Tela.exe que a pessoa
+  // usa (--tela-replace, ver finishUpdate).
+  const target = launcherPath && fs.existsSync(launcherPath) ? launcherPath : null;
+  log(`atualização: pronto, reabrindo como ${info.version}${target ? ` (vai trocar ${target})` : ' (sem o caminho do Tela.exe original: fica no baixado)'}`);
+  app.relaunch({ execPath: file, args: target ? [`--tela-replace=${target}`] : [] });
+  send('update-progress', { done: true });
+  setTimeout(() => app.quit(), 300);
+  return true;
+});
+
+// Aberto pela atualização: este Tela veio do arquivo baixado (launcherPath) e
+// troca o Tela.exe antigo por ele. O antigo já fechou; tenta por alguns segundos
+// caso o Windows ainda esteja soltando o arquivo.
+function finishUpdate() {
+  const a = process.argv.find((x) => /^"?--tela-replace=/.test(x));
+  if (!a || !launcherPath) return;
+  const target = a.replace(/^"?--tela-replace=/, '').replace(/"$/, '');
+  const src = launcherPath;
+  if (path.resolve(src).toLowerCase() === path.resolve(target).toLowerCase()) return;
+  let tries = 0;
+  const attempt = () => fs.promises.copyFile(src, target).then(() => {
+    launcherPath = target;
+    config.launcherPath = target;
+    saveConfig();
+    log(`atualização: ${target} agora é o Tela ${app.getVersion()}`);
+    fs.promises.rm(updateDir(), { recursive: true, force: true }).catch(() => {});
+  }, (e) => {
+    if (++tries < 10) setTimeout(attempt, 1000);
+    else log(`atualização: não deu para trocar ${target} (${e.message}); este Tela continua em ${src}`);
+  });
+  attempt();
+}
+
 // ---------- IPC ----------
 ipcMain.handle('config:get', () => config);
 ipcMain.handle('encoder:get', async () => { if (probeDone) await probeDone; return { hardware: config.hardware }; });
@@ -632,6 +762,17 @@ app.whenReady().then(() => {
   startDiscover();
   probeEncoder();
   startSysLoad();
+  // Atualização automática: lembra de onde a pessoa abre o Tela.exe (se um dia
+  // abrir sem passar pelo lançador, ainda dá para trocar o arquivo certo).
+  if (launcherPath) {
+    if (config.launcherPath !== launcherPath) { config.launcherPath = launcherPath; saveConfig(); }
+  } else if (config.launcherPath) launcherPath = config.launcherPath;
+  if (app.isPackaged || launcherPath) log(`aberto de: ${launcherPath || '(desconhecido)'}`);
+  const fromUpdate = launcherPath && path.resolve(launcherPath).toLowerCase().startsWith(updateDir().toLowerCase());
+  if (process.argv.some((x) => /^"?--tela-replace=/.test(x))) finishUpdate();
+  else if (!fromUpdate) fs.promises.rm(updateDir(), { recursive: true, force: true }).catch(() => {});
+  setTimeout(checkUpdate, 8000);
+  setInterval(checkUpdate, 6 * 3600 * 1000);
 });
 
 app.on('window-all-closed', () => {

@@ -64,6 +64,13 @@ body.fullscreen #titlebar { display: none; }
 .avatar.small { width: 28px; height: 28px; font-size: 12px; }
 .avatar.big { width: 44px; height: 44px; font-size: 18px; }
 
+.update-bar {
+  display: flex; align-items: center; gap: 10px;
+  margin-left: auto; margin-right: 10px;
+  font-size: 13px; color: var(--text);
+}
+.update-bar.error #update-text { color: var(--red); }
+.update-bar .btn { padding: 6px 14px; font-size: 13px; }
 .icon-btn {
   background: none; border: 0; border-radius: 6px;
   width: 36px; height: 36px; display: grid; place-items: center;

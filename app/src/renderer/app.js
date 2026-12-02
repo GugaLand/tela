@@ -1143,6 +1143,38 @@ $('#set-swdecode').addEventListener('change', async () => {
   $('#swdecode-msg').hidden = on === swDecodeAtStart;
 });
 $('#btn-relaunch').addEventListener('click', () => window.tela.relaunch());
+
+// Atualização automática: o main avisa quando sai versão nova no GitHub.
+function showUpdate(u) {
+  if (!u) return;
+  $('#update-bar').hidden = false;
+  $('#update-bar').classList.remove('error');
+  $('#update-text').textContent = `Nova versão ${u.version} disponível`;
+  $('#btn-update').disabled = false;
+  $('#btn-update').textContent = 'Atualizar';
+}
+window.tela.getUpdate().then(showUpdate);
+window.tela.onUpdate(showUpdate);
+window.tela.onUpdateProgress((p) => {
+  const btn = $('#btn-update');
+  if (p.error) {
+    $('#update-bar').classList.add('error');
+    $('#update-text').textContent = `Não deu para atualizar: ${p.error}`;
+    btn.disabled = false;
+    btn.textContent = 'Tentar de novo';
+  } else if (p.done) {
+    btn.textContent = 'Reabrindo…';
+  } else {
+    btn.textContent = p.total ? `Baixando… ${Math.floor((p.got / p.total) * 100)}%` : 'Baixando…';
+  }
+});
+$('#btn-update').addEventListener('click', () => {
+  $('#update-bar').classList.remove('error');
+  $('#update-text').textContent = 'Atualizando o Tela';
+  $('#btn-update').disabled = true;
+  $('#btn-update').textContent = 'Baixando…';
+  window.tela.installUpdate();
+});
 $('#btn-save-settings').addEventListener('click', async () => {
   const name = $('#set-name').value.trim() || state.config.name;
   const peers = $('#set-peers').value.split(/[\s,;]+/).map((s) => s.trim()).filter((s) => /^\d{1,3}(\.\d{1,3}){3}$/.test(s));
