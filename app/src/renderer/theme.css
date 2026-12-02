@@ -393,23 +393,23 @@ body.theme-oceano #scene .rays {
   animation: rays-sway 16s ease-in-out infinite alternate;
 }
 @keyframes rays-sway { from { rotate: -2.5deg; } to { rotate: 2.5deg; } }
-body.theme-oceano #scene .bubbles { display: block; overflow: hidden; }
-body.theme-oceano #scene .bubbles span {
+:is(body.theme-oceano, body.ct-bubbles) #scene .bubbles { display: block; overflow: hidden; }
+:is(body.theme-oceano, body.ct-bubbles) #scene .bubbles span {
   bottom: -30px; width: 10px; height: 10px; border-radius: 50%;
   border: 1px solid rgba(200, 240, 255, .45);
   background: radial-gradient(circle at 32% 30%, rgba(255, 255, 255, .7) 0 18%, rgba(200, 240, 255, .08) 40%);
   animation: bubble-rise 14s linear infinite;
 }
-body.theme-oceano #scene .bubbles span:nth-child(1)  { left: 6%;  animation-duration: 13s; animation-delay: -2s; }
-body.theme-oceano #scene .bubbles span:nth-child(2)  { left: 14%; width: 6px; height: 6px; animation-duration: 10s; animation-delay: -7s; }
-body.theme-oceano #scene .bubbles span:nth-child(3)  { left: 23%; width: 14px; height: 14px; animation-duration: 17s; animation-delay: -11s; }
-body.theme-oceano #scene .bubbles span:nth-child(4)  { left: 37%; width: 7px; height: 7px; animation-duration: 12s; animation-delay: -4s; }
-body.theme-oceano #scene .bubbles span:nth-child(5)  { left: 48%; animation-duration: 15s; animation-delay: -13s; }
-body.theme-oceano #scene .bubbles span:nth-child(6)  { left: 59%; width: 5px; height: 5px; animation-duration: 9s; animation-delay: -1s; }
-body.theme-oceano #scene .bubbles span:nth-child(7)  { left: 68%; width: 12px; height: 12px; animation-duration: 16s; animation-delay: -6s; }
-body.theme-oceano #scene .bubbles span:nth-child(8)  { left: 79%; width: 8px; height: 8px; animation-duration: 11s; animation-delay: -9s; }
-body.theme-oceano #scene .bubbles span:nth-child(9)  { left: 88%; width: 16px; height: 16px; animation-duration: 19s; animation-delay: -3s; }
-body.theme-oceano #scene .bubbles span:nth-child(10) { left: 95%; width: 6px; height: 6px; animation-duration: 10s; animation-delay: -5s; }
+:is(body.theme-oceano, body.ct-bubbles) #scene .bubbles span:nth-child(1)  { left: 6%;  animation-duration: 13s; animation-delay: -2s; }
+:is(body.theme-oceano, body.ct-bubbles) #scene .bubbles span:nth-child(2)  { left: 14%; width: 6px; height: 6px; animation-duration: 10s; animation-delay: -7s; }
+:is(body.theme-oceano, body.ct-bubbles) #scene .bubbles span:nth-child(3)  { left: 23%; width: 14px; height: 14px; animation-duration: 17s; animation-delay: -11s; }
+:is(body.theme-oceano, body.ct-bubbles) #scene .bubbles span:nth-child(4)  { left: 37%; width: 7px; height: 7px; animation-duration: 12s; animation-delay: -4s; }
+:is(body.theme-oceano, body.ct-bubbles) #scene .bubbles span:nth-child(5)  { left: 48%; animation-duration: 15s; animation-delay: -13s; }
+:is(body.theme-oceano, body.ct-bubbles) #scene .bubbles span:nth-child(6)  { left: 59%; width: 5px; height: 5px; animation-duration: 9s; animation-delay: -1s; }
+:is(body.theme-oceano, body.ct-bubbles) #scene .bubbles span:nth-child(7)  { left: 68%; width: 12px; height: 12px; animation-duration: 16s; animation-delay: -6s; }
+:is(body.theme-oceano, body.ct-bubbles) #scene .bubbles span:nth-child(8)  { left: 79%; width: 8px; height: 8px; animation-duration: 11s; animation-delay: -9s; }
+:is(body.theme-oceano, body.ct-bubbles) #scene .bubbles span:nth-child(9)  { left: 88%; width: 16px; height: 16px; animation-duration: 19s; animation-delay: -3s; }
+:is(body.theme-oceano, body.ct-bubbles) #scene .bubbles span:nth-child(10) { left: 95%; width: 6px; height: 6px; animation-duration: 10s; animation-delay: -5s; }
 @keyframes bubble-rise {
   0%   { transform: translate(0, 0); opacity: 0; }
   10%  { opacity: 1; }
@@ -460,26 +460,26 @@ body.theme-sakura #scene .branch .blooms { fill: #ffc4dc; }
 body.theme-sakura #scene .branch .blooms use:nth-child(3n) { fill: #ff9ec9; }
 body.theme-sakura #scene .branch .blooms use:nth-child(4n+1) { fill: #ffe0ee; }
 body.theme-sakura #scene .branch .core { fill: #c2457f; }
-body.theme-sakura #scene .petals { display: block; overflow: hidden; }
-body.theme-sakura #scene .petals span {
+:is(body.theme-sakura, body.ct-petals) #scene .petals { display: block; overflow: hidden; }
+:is(body.theme-sakura, body.ct-petals) #scene .petals span {
   top: -20px; width: 13px; height: 10px; border-radius: 100% 0 100% 0;
   background: linear-gradient(135deg, #ffe0ee, #ff9ec9);
   opacity: .9; animation: petal-fall 15s linear infinite;
 }
-body.theme-sakura #scene .petals span:nth-child(1)  { left: 4%;  animation-duration: 14s; animation-delay: -3s; }
-body.theme-sakura #scene .petals span:nth-child(2)  { left: 12%; animation-duration: 18s; animation-delay: -12s; transform: scale(.7); }
-body.theme-sakura #scene .petals span:nth-child(3)  { left: 21%; animation-duration: 13s; animation-delay: -7s; }
-body.theme-sakura #scene .petals span:nth-child(4)  { left: 30%; animation-duration: 20s; animation-delay: -1s; }
-body.theme-sakura #scene .petals span:nth-child(5)  { left: 39%; animation-duration: 16s; animation-delay: -10s; }
-body.theme-sakura #scene .petals span:nth-child(6)  { left: 47%; animation-duration: 12s; animation-delay: -5s; }
-body.theme-sakura #scene .petals span:nth-child(7)  { left: 55%; animation-duration: 17s; animation-delay: -14s; }
-body.theme-sakura #scene .petals span:nth-child(8)  { left: 62%; animation-duration: 15s; animation-delay: -2s; }
-body.theme-sakura #scene .petals span:nth-child(9)  { left: 70%; animation-duration: 19s; animation-delay: -9s; }
-body.theme-sakura #scene .petals span:nth-child(10) { left: 77%; animation-duration: 13s; animation-delay: -6s; }
-body.theme-sakura #scene .petals span:nth-child(11) { left: 84%; animation-duration: 16s; animation-delay: -11s; }
-body.theme-sakura #scene .petals span:nth-child(12) { left: 90%; animation-duration: 14s; animation-delay: -4s; }
-body.theme-sakura #scene .petals span:nth-child(13) { left: 66%; animation-duration: 21s; animation-delay: -17s; }
-body.theme-sakura #scene .petals span:nth-child(14) { left: 96%; animation-duration: 18s; animation-delay: -8s; }
+:is(body.theme-sakura, body.ct-petals) #scene .petals span:nth-child(1)  { left: 4%;  animation-duration: 14s; animation-delay: -3s; }
+:is(body.theme-sakura, body.ct-petals) #scene .petals span:nth-child(2)  { left: 12%; animation-duration: 18s; animation-delay: -12s; transform: scale(.7); }
+:is(body.theme-sakura, body.ct-petals) #scene .petals span:nth-child(3)  { left: 21%; animation-duration: 13s; animation-delay: -7s; }
+:is(body.theme-sakura, body.ct-petals) #scene .petals span:nth-child(4)  { left: 30%; animation-duration: 20s; animation-delay: -1s; }
+:is(body.theme-sakura, body.ct-petals) #scene .petals span:nth-child(5)  { left: 39%; animation-duration: 16s; animation-delay: -10s; }
+:is(body.theme-sakura, body.ct-petals) #scene .petals span:nth-child(6)  { left: 47%; animation-duration: 12s; animation-delay: -5s; }
+:is(body.theme-sakura, body.ct-petals) #scene .petals span:nth-child(7)  { left: 55%; animation-duration: 17s; animation-delay: -14s; }
+:is(body.theme-sakura, body.ct-petals) #scene .petals span:nth-child(8)  { left: 62%; animation-duration: 15s; animation-delay: -2s; }
+:is(body.theme-sakura, body.ct-petals) #scene .petals span:nth-child(9)  { left: 70%; animation-duration: 19s; animation-delay: -9s; }
+:is(body.theme-sakura, body.ct-petals) #scene .petals span:nth-child(10) { left: 77%; animation-duration: 13s; animation-delay: -6s; }
+:is(body.theme-sakura, body.ct-petals) #scene .petals span:nth-child(11) { left: 84%; animation-duration: 16s; animation-delay: -11s; }
+:is(body.theme-sakura, body.ct-petals) #scene .petals span:nth-child(12) { left: 90%; animation-duration: 14s; animation-delay: -4s; }
+:is(body.theme-sakura, body.ct-petals) #scene .petals span:nth-child(13) { left: 66%; animation-duration: 21s; animation-delay: -17s; }
+:is(body.theme-sakura, body.ct-petals) #scene .petals span:nth-child(14) { left: 96%; animation-duration: 18s; animation-delay: -8s; }
 @keyframes petal-fall {
   0%   { translate: 0 0; rotate: 0deg; opacity: 0; }
   8%   { opacity: .9; }
@@ -666,3 +666,233 @@ body.theme-grafite #scene .blobs span:nth-child(3) { background: radial-gradient
 body.anim-paused #scene *, body.anim-paused #scene *::before, body.anim-paused #scene *::after {
   animation-play-state: paused !important;
 }
+/* =====================================================================
+   Temas Floresta, Vulcão e Galáxia + tema Personalizado.
+   Mesmo esquema dos temas extras (theme-var): cada um define as variáveis e
+   liga as camadas de cenário que usa. Tudo animado só com transform/opacity
+   (sem desfoque animado), para não pesar em PC fraco.
+   ===================================================================== */
+#scene .planet, #scene .shoot, #scene .forest, #scene .volcano, #scene .sparks { display: none; }
+#scene .sparks { position: absolute; inset: 0; overflow: hidden; }
+#scene .sparks span { position: absolute; display: block; border-radius: 50%; }
+
+/* ---------- Floresta: pinheiros, lua e vaga-lumes ---------- */
+body.theme-floresta {
+  --bg: #0b1a15;
+  --bg-2: rgba(11, 26, 21, .8);
+  --bg-3: #050f0b;
+  --text: #eafff2;
+  --muted: #9fbfaf;
+  --brand: #8fe36b;
+  --brand-hover: #aaf08b;
+  --sun-1: #fff3a8;
+  --sun-2: #ffd166;
+  --sun-3: #8fe36b;
+  --sunset: linear-gradient(90deg, #8fe36b 0%, #c9e85a 50%, #ffd166 100%);
+  --accent: #8fe36b;
+  --accent-rgb: 143, 227, 107;
+  --accent2-rgb: 255, 209, 102;
+  --deep-rgb: 5, 15, 11;
+  --panel-rgb: 12, 30, 24;
+  --modal-top: #12302a;
+  --sky: linear-gradient(180deg, #030a10 0%, #0a1f2a 40%, #12352f 75%, #1b4a3a 100%);
+  --preview:
+    radial-gradient(circle at 22% 35%, rgba(255, 220, 120, .9) 0 2px, transparent 7px),
+    radial-gradient(circle at 70% 55%, rgba(255, 220, 120, .8) 0 2px, transparent 7px),
+    radial-gradient(circle at 45% 75%, rgba(255, 220, 120, .7) 0 2px, transparent 6px),
+    linear-gradient(180deg, #0a1f2a 0%, #12352f 60%, #050f0b 100%);
+}
+body.theme-floresta #scene .stars { display: block; inset: 0 0 55% 0; opacity: .6; }
+body.theme-floresta #scene .forest {
+  display: block; position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 64%;
+}
+body.theme-floresta #scene .forest .moon { fill: #f3f7d9; filter: drop-shadow(0 0 22px rgba(243, 247, 217, .55)); }
+body.theme-floresta #scene .forest .far * { fill: #0e2a22; }
+body.theme-floresta #scene .forest .near * { fill: #030a07; }
+
+/* vaga-lumes (também no Personalizado com "Vaga-lumes") */
+:is(body.theme-floresta, body.ct-sparks) #scene .sparks { display: block; }
+:is(body.theme-floresta, body.ct-sparks) #scene .sparks span {
+  width: 5px; height: 5px;
+  background: #fff3a8; box-shadow: 0 0 8px 3px rgba(var(--accent2-rgb), .7);
+  animation: ff-move 11s ease-in-out infinite alternate, ff-blink 3.4s ease-in-out infinite;
+}
+:is(body.theme-floresta, body.ct-sparks) #scene .sparks span:nth-child(1)  { left: 8%;  top: 62%; animation-delay: -1s, -.4s; }
+:is(body.theme-floresta, body.ct-sparks) #scene .sparks span:nth-child(2)  { left: 15%; top: 78%; animation-delay: -6s, -2s; animation-duration: 13s, 2.8s; }
+:is(body.theme-floresta, body.ct-sparks) #scene .sparks span:nth-child(3)  { left: 22%; top: 55%; animation-delay: -3s, -1.1s; }
+:is(body.theme-floresta, body.ct-sparks) #scene .sparks span:nth-child(4)  { left: 30%; top: 70%; animation-delay: -9s, -3s; animation-duration: 9s, 4s; }
+:is(body.theme-floresta, body.ct-sparks) #scene .sparks span:nth-child(5)  { left: 37%; top: 84%; animation-delay: -4s, -.7s; }
+:is(body.theme-floresta, body.ct-sparks) #scene .sparks span:nth-child(6)  { left: 44%; top: 60%; animation-delay: -7s, -2.6s; animation-duration: 12s, 3s; }
+:is(body.theme-floresta, body.ct-sparks) #scene .sparks span:nth-child(7)  { left: 51%; top: 76%; animation-delay: -2s, -1.8s; }
+:is(body.theme-floresta, body.ct-sparks) #scene .sparks span:nth-child(8)  { left: 58%; top: 52%; animation-delay: -10s, -.2s; animation-duration: 14s, 3.8s; }
+:is(body.theme-floresta, body.ct-sparks) #scene .sparks span:nth-child(9)  { left: 64%; top: 68%; animation-delay: -5s, -3.1s; }
+:is(body.theme-floresta, body.ct-sparks) #scene .sparks span:nth-child(10) { left: 70%; top: 82%; animation-delay: -8s, -1.4s; animation-duration: 10s, 2.6s; }
+:is(body.theme-floresta, body.ct-sparks) #scene .sparks span:nth-child(11) { left: 76%; top: 58%; animation-delay: -1.5s, -2.2s; }
+:is(body.theme-floresta, body.ct-sparks) #scene .sparks span:nth-child(12) { left: 82%; top: 73%; animation-delay: -6.5s, -.9s; animation-duration: 12s, 3.6s; }
+:is(body.theme-floresta, body.ct-sparks) #scene .sparks span:nth-child(13) { left: 88%; top: 63%; animation-delay: -3.5s, -2.9s; }
+:is(body.theme-floresta, body.ct-sparks) #scene .sparks span:nth-child(14) { left: 93%; top: 80%; animation-delay: -9.5s, -1.6s; animation-duration: 9s, 3.2s; }
+:is(body.theme-floresta, body.ct-sparks) #scene .sparks span:nth-child(15) { left: 26%; top: 90%; animation-delay: -4.5s, -3.4s; }
+:is(body.theme-floresta, body.ct-sparks) #scene .sparks span:nth-child(16) { left: 67%; top: 45%; animation-delay: -7.5s, -.5s; animation-duration: 15s, 4.2s; }
+@keyframes ff-move {
+  0%   { translate: 0 0; }
+  33%  { translate: 26px -18px; }
+  66%  { translate: -14px -34px; }
+  100% { translate: 18px -8px; }
+}
+@keyframes ff-blink {
+  0%, 100% { opacity: .15; }
+  45%, 60% { opacity: 1; }
+}
+
+/* ---------- Vulcão: lava, fumaça vermelha e brasas subindo ---------- */
+body.theme-vulcao {
+  --bg: #1a0b08;
+  --bg-2: rgba(26, 11, 8, .8);
+  --bg-3: #0d0504;
+  --text: #fff0ea;
+  --muted: #d1a99b;
+  --brand: #ff6a2b;
+  --brand-hover: #ff8752;
+  --sun-1: #ffe1a8;
+  --sun-2: #ffb347;
+  --sun-3: #ff3d2e;
+  --sunset: linear-gradient(90deg, #ff3d2e 0%, #ff6a2b 50%, #ffb347 100%);
+  --accent: #ff6a2b;
+  --accent-rgb: 255, 106, 43;
+  --accent2-rgb: 255, 179, 71;
+  --deep-rgb: 13, 5, 4;
+  --panel-rgb: 34, 14, 10;
+  --modal-top: #2e120c;
+  --sky:
+    radial-gradient(ellipse 34% 26% at 50% 62%, rgba(255, 120, 40, .45), transparent 70%),
+    linear-gradient(180deg, #070303 0%, #1a0806 35%, #3d0f08 65%, #7a1e0c 88%, #b8401a 100%);
+  --preview:
+    radial-gradient(ellipse 40% 30% at 50% 80%, rgba(255, 150, 60, .75), transparent 70%),
+    linear-gradient(180deg, #1a0806 0%, #5a160a 70%, #120605 100%);
+}
+body.theme-vulcao #scene .volcano {
+  display: block; position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 66%;
+}
+body.theme-vulcao #scene .volcano .ridge { fill: #220b07; }
+body.theme-vulcao #scene .volcano .cone { fill: #120605; }
+body.theme-vulcao #scene .volcano .crater { fill: #ffb347; filter: drop-shadow(0 0 14px rgba(255, 140, 50, .9)); }
+body.theme-vulcao #scene .volcano .lava { fill: none; stroke: #ff7a2b; stroke-width: 4; stroke-linecap: round; }
+body.theme-vulcao #scene .volcano .lava.wide { stroke: rgba(255, 90, 30, .3); stroke-width: 16; animation: lava-pulse 4s ease-in-out infinite alternate; }
+body.theme-vulcao #scene .volcano .ground { fill: #070302; }
+@keyframes lava-pulse { from { opacity: .45; } to { opacity: 1; } }
+
+body.theme-vulcao #scene .sparks { display: block; }
+body.theme-vulcao #scene .sparks span {
+  bottom: 38%; width: 4px; height: 4px; border-radius: 1px;
+  background: #ffcf70; box-shadow: 0 0 6px 2px rgba(255, 106, 43, .85);
+  animation: ember-rise 7s ease-out infinite;
+}
+body.theme-vulcao #scene .sparks span:nth-child(1)  { left: 48%; --dx: -60px; animation-delay: -.5s; }
+body.theme-vulcao #scene .sparks span:nth-child(2)  { left: 50%; --dx: 40px; animation-delay: -1.4s; animation-duration: 8s; }
+body.theme-vulcao #scene .sparks span:nth-child(3)  { left: 52%; --dx: 90px; animation-delay: -2.2s; }
+body.theme-vulcao #scene .sparks span:nth-child(4)  { left: 47%; --dx: -120px; animation-delay: -3.1s; animation-duration: 9s; }
+body.theme-vulcao #scene .sparks span:nth-child(5)  { left: 51%; --dx: 10px; animation-delay: -4s; }
+body.theme-vulcao #scene .sparks span:nth-child(6)  { left: 49%; --dx: -30px; animation-delay: -4.8s; animation-duration: 6s; }
+body.theme-vulcao #scene .sparks span:nth-child(7)  { left: 53%; --dx: 140px; animation-delay: -5.6s; animation-duration: 8.5s; }
+body.theme-vulcao #scene .sparks span:nth-child(8)  { left: 46%; --dx: -80px; animation-delay: -6.3s; }
+body.theme-vulcao #scene .sparks span:nth-child(9)  { left: 50%; --dx: 60px; animation-delay: -.9s; animation-duration: 10s; }
+body.theme-vulcao #scene .sparks span:nth-child(10) { left: 48%; --dx: -150px; animation-delay: -2.7s; animation-duration: 9.5s; }
+body.theme-vulcao #scene .sparks span:nth-child(11) { left: 52%; --dx: 20px; animation-delay: -3.6s; }
+body.theme-vulcao #scene .sparks span:nth-child(12) { left: 49%; --dx: 110px; animation-delay: -5.1s; animation-duration: 7.5s; }
+body.theme-vulcao #scene .sparks span:nth-child(13) { left: 51%; --dx: -10px; animation-delay: -6.8s; animation-duration: 8s; }
+body.theme-vulcao #scene .sparks span:nth-child(14) { left: 47%; --dx: -50px; animation-delay: -1.9s; animation-duration: 11s; }
+body.theme-vulcao #scene .sparks span:nth-child(15) { left: 53%; --dx: 70px; animation-delay: -4.4s; animation-duration: 6.5s; }
+body.theme-vulcao #scene .sparks span:nth-child(16) { left: 50%; --dx: -100px; animation-delay: -6s; animation-duration: 10.5s; }
+@keyframes ember-rise {
+  0%   { transform: translate(0, 0) scale(1); opacity: 0; }
+  8%   { opacity: 1; }
+  70%  { opacity: .8; }
+  100% { transform: translate(var(--dx, 0px), -62vh) scale(.4); opacity: 0; }
+}
+
+/* ---------- Galáxia: nebulosa, estrelas piscando, planeta e estrela cadente ---------- */
+body.theme-galaxia {
+  --bg: #0b0820;
+  --bg-2: rgba(11, 8, 32, .8);
+  --bg-3: #050312;
+  --text: #f0ecff;
+  --muted: #aaa3d1;
+  --brand: #b388ff;
+  --brand-hover: #c7a6ff;
+  --sun-1: #ffffff;
+  --sun-2: #ff7ad9;
+  --sun-3: #b388ff;
+  --sunset: linear-gradient(90deg, #6ec8ff 0%, #b388ff 50%, #ff7ad9 100%);
+  --accent: #b388ff;
+  --accent-rgb: 179, 136, 255;
+  --accent2-rgb: 255, 122, 217;
+  --deep-rgb: 5, 3, 18;
+  --panel-rgb: 18, 14, 44;
+  --modal-top: #1a1440;
+  --sky: linear-gradient(180deg, #03020a 0%, #0b0820 50%, #150c35 100%);
+  --preview:
+    radial-gradient(circle at 84% 24%, #9b7bf5 0 9%, transparent 10%),
+    radial-gradient(ellipse 60% 40% at 30% 70%, rgba(255, 122, 217, .45), transparent 70%),
+    radial-gradient(ellipse 50% 40% at 60% 40%, rgba(110, 200, 255, .3), transparent 70%),
+    #0b0820;
+}
+:is(body.theme-galaxia, body.ct-stars) #scene .stars {
+  display: block; inset: 0; opacity: .9;
+  background-image:
+    radial-gradient(1.8px 1.8px at 12% 18%, #fff, transparent), radial-gradient(1.8px 1.8px at 27% 8%, #fff, transparent),
+    radial-gradient(2.6px 2.6px at 43% 22%, #fff, transparent), radial-gradient(1.8px 1.8px at 61% 12%, #fff, transparent),
+    radial-gradient(1.8px 1.8px at 78% 26%, #fff, transparent), radial-gradient(2.6px 2.6px at 88% 9%, #fff, transparent),
+    radial-gradient(1.8px 1.8px at 6% 34%, #fff, transparent), radial-gradient(1.8px 1.8px at 52% 4%, #fff, transparent),
+    radial-gradient(1.8px 1.8px at 18% 52%, #fff, transparent), radial-gradient(2.6px 2.6px at 33% 66%, #fff, transparent),
+    radial-gradient(1.8px 1.8px at 47% 47%, #fff, transparent), radial-gradient(1.8px 1.8px at 69% 58%, #fff, transparent),
+    radial-gradient(2.6px 2.6px at 84% 44%, #fff, transparent), radial-gradient(1.8px 1.8px at 94% 68%, #fff, transparent),
+    radial-gradient(1.8px 1.8px at 9% 80%, #fff, transparent), radial-gradient(1.8px 1.8px at 24% 90%, #fff, transparent),
+    radial-gradient(2.6px 2.6px at 57% 84%, #fff, transparent), radial-gradient(1.8px 1.8px at 76% 92%, #fff, transparent),
+    radial-gradient(1.8px 1.8px at 38% 33%, #fff, transparent), radial-gradient(1.8px 1.8px at 91% 30%, #fff, transparent);
+  animation: twinkle 5s ease-in-out infinite alternate;
+}
+@keyframes twinkle { from { opacity: .55; } to { opacity: 1; } }
+body.theme-galaxia #scene .blobs { display: block; overflow: hidden; }
+body.theme-galaxia #scene .blobs span {
+  width: 560px; height: 420px; border-radius: 50%;
+  animation: blob-float 34s ease-in-out infinite alternate;
+}
+body.theme-galaxia #scene .blobs span:nth-child(1) { left: -8%; top: 30%; background: radial-gradient(ellipse, rgba(255, 122, 217, .35), transparent 68%); }
+body.theme-galaxia #scene .blobs span:nth-child(2) { left: 30%; top: 5%; background: radial-gradient(ellipse, rgba(110, 200, 255, .22), transparent 68%); animation-delay: -12s; }
+body.theme-galaxia #scene .blobs span:nth-child(3) { right: -10%; bottom: -10%; background: radial-gradient(ellipse, rgba(179, 136, 255, .35), transparent 68%); animation-delay: -20s; }
+body.theme-galaxia #scene .blobs span:nth-child(4) { display: none; }
+body.theme-galaxia #scene .planet {
+  display: block; position: absolute; top: 76px; right: 6%; width: min(22vw, 250px); height: auto;
+  animation: planet-bob 18s ease-in-out infinite alternate;
+}
+body.theme-galaxia #scene .planet .ring { fill: none; stroke: rgba(255, 190, 240, .55); stroke-width: 6; }
+@keyframes planet-bob { from { translate: 0 0; } to { translate: -10px 12px; } }
+body.theme-galaxia #scene .shoot {
+  display: block; position: absolute; top: 14%; left: 12%; width: 160px; height: 2px; border-radius: 2px;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .95));
+  rotate: 22deg; opacity: 0;
+  animation: shoot 12s linear infinite; animation-delay: 3s;
+}
+@keyframes shoot {
+  0%, 86% { transform: translateX(0); opacity: 0; }
+  88%     { opacity: 1; }
+  95%     { transform: translateX(620px); opacity: 0; }
+  100%    { transform: translateX(620px); opacity: 0; }
+}
+
+/* ---------- Personalizado: fundos animados com as cores escolhidas ---------- */
+body.ct-blobs #scene .blobs { display: block; overflow: hidden; }
+body.ct-blobs #scene .blobs span {
+  width: 520px; height: 520px; border-radius: 50%; opacity: .5;
+  animation: blob-float 30s ease-in-out infinite alternate;
+}
+body.ct-blobs #scene .blobs span:nth-child(1) { left: -6%; top: -10%; background: radial-gradient(circle, rgba(var(--accent-rgb), .9), transparent 68%); }
+body.ct-blobs #scene .blobs span:nth-child(2) { right: -8%; bottom: -15%; background: radial-gradient(circle, rgba(var(--accent2-rgb), .9), transparent 68%); animation-delay: -10s; opacity: .4; }
+body.ct-blobs #scene .blobs span:nth-child(3) { left: 40%; top: 35%; width: 380px; height: 380px; background: radial-gradient(circle, rgba(var(--accent-rgb), .7), transparent 68%); animation-delay: -18s; opacity: .25; }
+body.ct-blobs #scene .blobs span:nth-child(4) { display: none; }
+body.ct-bubbles #scene .bubbles span {
+  border-color: rgba(var(--accent2-rgb), .5);
+  background: radial-gradient(circle at 32% 30%, rgba(255, 255, 255, .7) 0 18%, rgba(var(--accent2-rgb), .1) 40%);
+}
+body.ct-petals #scene .petals span { background: linear-gradient(135deg, rgba(255, 255, 255, .85), rgb(var(--accent-rgb))); }
+body.ct-sparks #scene .sparks span { background: #fff; }

@@ -1141,21 +1141,64 @@ $('#watch').addEventListener('mousemove', () => {
 // ---------- Tema ----------
 // Todos menos "classic" usam o theme.css; "classic" desliga o theme.css e fica
 // só o estilo base. Neon é uma variação do Pôr do sol (mesmo cenário).
-// Aurora, Oceano, Sakura e Grafite ganham "theme-var" + "theme-<nome>":
-// cenário próprio (sem sol e palmeiras), letras e botões mais limpos.
-const THEMES = ['sunset', 'neon', 'classic', 'aurora', 'oceano', 'sakura', 'grafite'];
-const VAR_THEMES = ['aurora', 'oceano', 'sakura', 'grafite'];
-function applyTheme(name) {
+// Os outros ganham "theme-var" + "theme-<nome>": cenário próprio (sem sol e
+// palmeiras), letras e botões mais limpos. O "custom" (Personalizado) põe as
+// cores escolhidas direto no <body> e liga o fundo animado com "ct-<cena>".
+const THEMES = ['sunset', 'neon', 'classic', 'aurora', 'oceano', 'sakura', 'grafite', 'floresta', 'vulcao', 'galaxia', 'custom'];
+const VAR_THEMES = ['aurora', 'oceano', 'sakura', 'grafite', 'floresta', 'vulcao', 'galaxia', 'custom'];
+const CT = window.TelaCustomTheme;
+let customVarNames = [];
+function applyTheme(name, custom = state.config && state.config.customTheme) {
   if (!THEMES.includes(name)) name = 'sunset';
   $('#theme-css').disabled = name === 'classic';
   for (const t of THEMES) document.body.classList.toggle(`theme-${t}`, t === name && t !== 'sunset' && t !== 'classic');
   document.body.classList.toggle('theme-var', VAR_THEMES.includes(name));
   $$('.theme-opt').forEach((b) => b.classList.toggle('on', b.dataset.theme === name));
+
+  // tema Personalizado: tira as cores da vez anterior e põe as novas
+  for (const v of customVarNames) document.body.style.removeProperty(v);
+  customVarNames = [];
+  for (const sc of CT.SCENES) document.body.classList.remove(`ct-${sc}`);
+  const d = CT.derive(custom);
+  $('#sw-custom').style.background = d.swatch;
+  if (name === 'custom') {
+    for (const [k, v] of Object.entries(d.vars)) document.body.style.setProperty(k, v);
+    customVarNames = Object.keys(d.vars);
+    document.body.classList.add(`ct-${d.scene}`);
+  }
+  $('#custom-theme').hidden = name !== 'custom';
 }
 $$('.theme-opt').forEach((b) => b.addEventListener('click', async () => {
   applyTheme(b.dataset.theme);
+  if (b.dataset.theme === 'custom') fillCustomInputs();
   state.config = await window.tela.setConfig({ theme: b.dataset.theme });
 }));
+
+// Personalizado: muda na hora enquanto você mexe e salva logo depois que para.
+function currentCustom() { return CT.normalize(state.config.customTheme); }
+function fillCustomInputs(ct = currentCustom()) {
+  $('#ct-bg').value = ct.bg;
+  $('#ct-accent').value = ct.accent;
+  $('#ct-accent2').value = ct.accent2;
+  $('#ct-scene').value = ct.scene;
+}
+let customSaveTimer = null;
+function customChanged(patch) {
+  const ct = CT.normalize({ ...currentCustom(), ...patch });
+  state.config = { ...state.config, theme: 'custom', customTheme: ct };
+  fillCustomInputs(ct);
+  applyTheme('custom', ct);
+  clearTimeout(customSaveTimer);
+  customSaveTimer = setTimeout(async () => {
+    state.config = await window.tela.setConfig({ theme: 'custom', customTheme: state.config.customTheme });
+  }, 300);
+}
+for (const [id, key] of [['#ct-bg', 'bg'], ['#ct-accent', 'accent'], ['#ct-accent2', 'accent2']]) {
+  $(id).addEventListener('input', () => customChanged({ [key]: $(id).value }));
+}
+$('#ct-scene').addEventListener('change', () => customChanged({ scene: $('#ct-scene').value }));
+$('#ct-random').addEventListener('click', () => customChanged(CT.random()));
+$('#ct-reset').addEventListener('click', () => customChanged({ ...CT.DEFAULT, scene: currentCustom().scene }));
 
 // Cenários animados só se mexem quando você está olhando o Tela: pausam com a
 // janela fora de foco (jogando, no Discord...) ou enquanto você transmite.
@@ -1176,6 +1219,7 @@ function openSettings() {
   $('#set-tray').checked = state.config.closeToTray !== false;
   $('#set-notify-live').checked = state.config.notifyLive !== false;
   applyTheme(state.config.theme);
+  fillCustomInputs();
   $('#set-peers').value = (state.config.peers || []).join('\n');
   if (swDecodeAtStart === null) swDecodeAtStart = state.config.softwareDecode === true;
   $('#set-swdecode').checked = state.config.softwareDecode === true;

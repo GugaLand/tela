@@ -422,6 +422,43 @@ body.fullscreen .fs-off { display: block; }
     radial-gradient(circle at 80% 75%, rgba(43, 198, 255, .6), transparent 45%),
     #121318;
 }
+.sw-floresta {
+  background:
+    radial-gradient(circle at 30% 45%, #ffe680 0 2px, transparent 5px),
+    radial-gradient(circle at 68% 60%, #ffe680 0 2px, transparent 5px),
+    linear-gradient(180deg, #0a1f2a 0%, #12352f 55%, #030a07 100%);
+}
+.sw-vulcao {
+  background:
+    radial-gradient(ellipse 30% 22% at 50% 62%, #ffb347, transparent 70%),
+    linear-gradient(180deg, #1a0806 0%, #7a1e0c 60%, #120605 100%);
+}
+.sw-galaxia {
+  background:
+    radial-gradient(circle at 70% 35%, #9b7bf5 0 13%, transparent 14%),
+    radial-gradient(ellipse 60% 45% at 30% 70%, rgba(255, 122, 217, .5), transparent 70%),
+    #0b0820;
+}
+.sw-custom { background: linear-gradient(135deg, #14122b 0%, #14122b 35%, #ff5fa2 70%, #47e5bc 100%); }
+
+/* cores do tema Personalizado */
+.custom-theme {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px;
+  margin-top: 12px; padding: 12px; border-radius: 12px;
+  background: var(--bg-3); border: 1px solid var(--line);
+}
+.color-pick { display: grid; justify-items: center; gap: 6px; font-size: 13px; font-weight: 600; cursor: pointer; }
+.color-pick input[type=color] {
+  width: 100%; height: 38px; padding: 0; border: 1px solid var(--line); border-radius: 8px;
+  background: none; cursor: pointer;
+}
+.color-pick input[type=color]::-webkit-color-swatch-wrapper { padding: 3px; }
+.color-pick input[type=color]::-webkit-color-swatch { border: 0; border-radius: 5px; }
+.ct-scene { grid-column: 1 / -1; display: grid; gap: 6px; font-size: 13px; font-weight: 600; }
+.ct-scene .input { margin: 0; }
+.ct-actions { grid-column: 1 / -1; display: flex; gap: 8px; justify-content: flex-end; }
+.ct-actions .btn { padding: 6px 12px; font-size: 13px; }
+.ct-note { grid-column: 1 / -1; margin: 0; font-size: 12px; }
 .check-row { display: flex; gap: 10px; align-items: flex-start; margin-top: 18px; font-size: 14px; cursor: pointer; }
 .check-row input { width: 16px; height: 16px; margin: 2px 0 0; flex: none; accent-color: var(--brand); cursor: pointer; }
 .check-row .muted { font-size: 12px; }

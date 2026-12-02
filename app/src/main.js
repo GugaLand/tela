@@ -119,8 +119,13 @@ const THEMES = {
   oceano: { bg: '#06304f', bar: '#021320', symbols: '#e6f7ff' },
   sakura: { bg: '#2a1838', bar: '#1a0e24', symbols: '#fff0f6' },
   grafite: { bg: '#121318', bar: '#0b0c10', symbols: '#e8e8f0' },
+  floresta: { bg: '#0b1a15', bar: '#050f0b', symbols: '#eafff2' },
+  vulcao: { bg: '#1a0b08', bar: '#0d0504', symbols: '#fff0ea' },
+  galaxia: { bg: '#0b0820', bar: '#050312', symbols: '#f0ecff' },
+  custom: null, // "Personalizado": as cores saem do config.customTheme
 };
-const themeColors = () => THEMES[config.theme] || THEMES.sunset;
+const CustomTheme = require('./renderer/custom-theme.js');
+const themeColors = () => (config.theme === 'custom' ? CustomTheme.derive(config.customTheme) : THEMES[config.theme] || THEMES.sunset);
 
 // Atalhos (formato do Electron). fullscreen/mute só valem com o Tela em foco;
 // pip/pipMute/next/prev são globais: funcionam de dentro do jogo.
@@ -133,7 +138,8 @@ function loadConfig() {
   } catch {}
   if (!config.name) config.name = os.userInfo().username;
   if (!Array.isArray(config.audioExclude)) config.audioExclude = DEFAULT_AUDIO_EXCLUDE.slice();
-  if (!THEMES[config.theme]) config.theme = 'sunset';
+  if (!Object.hasOwn(THEMES, config.theme)) config.theme = 'sunset';
+  if (config.customTheme) config.customTheme = CustomTheme.normalize(config.customTheme);
   if (typeof config.closeToTray !== 'boolean') config.closeToTray = true;
   config.hotkeys = { ...DEFAULT_HOTKEYS, ...(config.hotkeys || {}) };
 }
@@ -542,11 +548,12 @@ ipcMain.handle('config:get', () => config);
 ipcMain.handle('encoder:get', async () => { if (probeDone) await probeDone; return { hardware: config.hardware }; });
 ipcMain.handle('config:set', (_e, patch) => {
   const peersChanged = patch.peers && JSON.stringify(patch.peers) !== JSON.stringify(config.peers);
-  if (patch.theme && !THEMES[patch.theme]) delete patch.theme;
+  if (patch.theme && !Object.hasOwn(THEMES, patch.theme)) delete patch.theme;
+  if ('customTheme' in patch) patch.customTheme = CustomTheme.normalize(patch.customTheme);
   config = { ...config, ...patch };
   saveConfig();
   if (peersChanged) startDiscover();
-  if (patch.theme) applyThemeToWindow();
+  if (patch.theme || patch.customTheme) applyThemeToWindow();
   if (patch.hotkeys) registerGlobalHotkeys();
   if ('updateHours' in patch) { log(`configuração: procurar atualização ${updateHours() > 0 ? `a cada ${updateHours()} h` : updateHours() === 0 ? 'só ao abrir' : 'nunca'}`); scheduleUpdates(); }
   return config;

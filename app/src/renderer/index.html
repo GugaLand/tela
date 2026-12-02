@@ -17,7 +17,7 @@
   <div id="scene" aria-hidden="true">
     <div class="sky"></div>
     <div class="stars"></div>
-    <!-- camadas dos temas Aurora, Oceano, Sakura e Grafite (escondidas nos outros) -->
+    <!-- camadas dos temas Aurora, Oceano, Sakura, Grafite e Personalizado (escondidas nos outros) -->
     <div class="aurora"><span></span><span></span><span></span></div>
     <div class="rays"></div>
     <div class="blobs"><span></span><span></span><span></span><span></span></div>
@@ -72,6 +72,52 @@
         <use href="#bloom" transform="translate(130 196) scale(1)"/><use href="#bloom" transform="translate(104 222) scale(.8)"/>
       </g>
     </svg>
+    <!-- camadas dos temas Floresta, Vulcão e Galáxia (escondidas nos outros) -->
+    <svg class="planet" viewBox="0 0 300 300">
+      <defs>
+        <radialGradient id="planet-g" cx="35%" cy="30%" r="75%">
+          <stop offset="0" stop-color="#e2ccff"/><stop offset=".45" stop-color="#8a63f0"/><stop offset="1" stop-color="#1d0e48"/>
+        </radialGradient>
+      </defs>
+      <g transform="rotate(-18 150 150)">
+        <ellipse class="ring" cx="150" cy="150" rx="140" ry="32"/>
+        <circle cx="150" cy="150" r="78" fill="url(#planet-g)"/>
+        <path class="ring" d="M10 150A140 32 0 0 0 290 150"/>
+      </g>
+    </svg>
+    <div class="shoot"></div>
+    <svg class="forest" viewBox="0 0 1600 400" preserveAspectRatio="xMidYMax slice">
+      <defs>
+        <path id="pine" d="M0-200-30-140h16l-32 50h24l-38 60h52V0h16v-30h52l-38-60h24l-32-50h16z"/>
+      </defs>
+      <circle class="moon" cx="1240" cy="70" r="34"/>
+      <g class="far">
+        <use href="#pine" transform="translate(40 330) scale(.7)"/><use href="#pine" transform="translate(130 340) scale(.9)"/>
+        <use href="#pine" transform="translate(230 330) scale(.65)"/><use href="#pine" transform="translate(330 345) scale(.85)"/>
+        <use href="#pine" transform="translate(450 335) scale(.75)"/><use href="#pine" transform="translate(560 340) scale(.95)"/>
+        <use href="#pine" transform="translate(680 330) scale(.7)"/><use href="#pine" transform="translate(790 345) scale(.8)"/>
+        <use href="#pine" transform="translate(900 335) scale(.9)"/><use href="#pine" transform="translate(1010 340) scale(.7)"/>
+        <use href="#pine" transform="translate(1120 330) scale(.85)"/><use href="#pine" transform="translate(1230 345) scale(.75)"/>
+        <use href="#pine" transform="translate(1340 335) scale(.95)"/><use href="#pine" transform="translate(1450 340) scale(.7)"/>
+        <use href="#pine" transform="translate(1560 330) scale(.85)"/>
+        <rect x="0" y="330" width="1600" height="70"/>
+      </g>
+      <g class="near">
+        <use href="#pine" transform="translate(-10 400) scale(1.6)"/><use href="#pine" transform="translate(110 400) scale(1.2)"/>
+        <use href="#pine" transform="translate(250 400) scale(1.05)"/><use href="#pine" transform="translate(1330 400) scale(1.1)"/>
+        <use href="#pine" transform="translate(1460 400) scale(1.45)"/><use href="#pine" transform="translate(1590 400) scale(1.25)"/>
+        <path d="M0 400v-28c260-14 520 6 800-4s540 10 800-2v34z"/>
+      </g>
+    </svg>
+    <svg class="volcano" viewBox="0 0 1600 400" preserveAspectRatio="xMidYMax slice">
+      <path class="ridge" d="M0 400V292l170-44 150 34 170-56 110 30 90-16 340 0 120-26 160 50 150-36 140 40v222z"/>
+      <path class="cone" d="M380 400 722 170c23-10 48 2 78 6 30-4 55-16 78-6l342 230z"/>
+      <ellipse class="crater" cx="800" cy="172" rx="80" ry="9"/>
+      <path class="lava wide" d="M772 178c-10 42 20 72 0 112-15 30 10 70-5 110M832 178c13 52-12 92 18 142 15 30 0 60 10 80"/>
+      <path class="lava" d="M772 178c-10 42 20 72 0 112-15 30 10 70-5 110M832 178c13 52-12 92 18 142 15 30 0 60 10 80"/>
+      <path class="ground" d="M0 400v-46c200-20 400 10 600-5s500 15 1000-10v61z"/>
+    </svg>
+    <div class="sparks"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
     <div class="vignette"></div>
   </div>
   <header class="topbar">
@@ -287,6 +333,31 @@
         <button class="theme-opt" data-theme="oceano"><span class="theme-swatch sw-oceano"></span>Oceano</button>
         <button class="theme-opt" data-theme="sakura"><span class="theme-swatch sw-sakura"></span>Sakura</button>
         <button class="theme-opt" data-theme="grafite"><span class="theme-swatch sw-grafite"></span>Grafite</button>
+        <button class="theme-opt" data-theme="floresta"><span class="theme-swatch sw-floresta"></span>Floresta</button>
+        <button class="theme-opt" data-theme="vulcao"><span class="theme-swatch sw-vulcao"></span>Vulcão</button>
+        <button class="theme-opt" data-theme="galaxia"><span class="theme-swatch sw-galaxia"></span>Galáxia</button>
+        <button class="theme-opt" data-theme="custom"><span class="theme-swatch sw-custom" id="sw-custom"></span>Personalizado</button>
+      </div>
+      <!-- cores do tema Personalizado (só aparece com ele escolhido) -->
+      <div id="custom-theme" class="custom-theme" hidden>
+        <label class="color-pick"><input type="color" id="ct-bg"><span>Fundo</span></label>
+        <label class="color-pick"><input type="color" id="ct-accent"><span>Destaque</span></label>
+        <label class="color-pick"><input type="color" id="ct-accent2"><span>Destaque 2</span></label>
+        <label class="ct-scene"><span>Fundo animado</span>
+          <select id="ct-scene" class="input">
+            <option value="blobs">Manchas de cor</option>
+            <option value="stars">Estrelas</option>
+            <option value="sparks">Vaga-lumes</option>
+            <option value="bubbles">Bolhas</option>
+            <option value="petals">Pétalas</option>
+            <option value="none">Nenhum (liso)</option>
+          </select>
+        </label>
+        <div class="ct-actions">
+          <button class="btn ghost" id="ct-random">Sortear cores</button>
+          <button class="btn ghost" id="ct-reset">Cores padrão</button>
+        </div>
+        <p class="muted ct-note">O fundo fica sempre escuro o bastante para dar para ler as letras.</p>
       </div>
 
       <label class="check-row">
@@ -358,6 +429,7 @@
   </div>
 </div>
 
+<script src="custom-theme.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
