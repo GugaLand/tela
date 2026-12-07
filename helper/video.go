@@ -53,9 +53,12 @@ const captureRateFactor = 2
 
 func rcArgs(p VideoParams) []string {
 	b := strconv.Itoa(p.BitrateKbps*captureRateFactor) + "k"
-	// Buffer de ~100 ms: limita o tamanho dos keyframes (com 0,5 s eles chegavam
-	// a 15x um quadro normal e travavam a imagem de quem assiste pela internet).
-	buf := strconv.Itoa(p.BitrateKbps/10) + "k"
+	// Buffer de ~250 ms. Com tela parada o Windows não manda quadro, então o
+	// quadro logo depois de uma mudança (trocar de app) é o que fica na tela:
+	// com 100 ms ele saía com ~30 KB e a metade de baixo borrada até a próxima
+	// mudança. 250 ms deixa um quadro de texto denso sair nítido (~150–250 KB)
+	// sem os keyframes de 15x que 0,5 s causava (o envio cadenciado espalha).
+	buf := strconv.Itoa(p.BitrateKbps/4) + "k"
 	return []string{"-b:v", b, "-maxrate", b, "-bufsize", buf}
 }
 
@@ -63,13 +66,19 @@ func amfArgs(p VideoParams) []string {
 	// -refs 1: a AMF usava até 4 quadros de referência; o decoder de placas
 	// NVIDIA no Chromium travava com esse fluxo (pedia keyframe sem parar).
 	// Com 1 referência o fluxo fica igual ao da NVENC.
+	// hqcbr: o cbr comum dá a cada quadro só a sua fatia do bitrate, mesmo com
+	// tela parada; o quadro depois de trocar de app saía borrado e ficava assim.
+	// O hqcbr usa a folga (quadros até ~240 KB) e mantém a média no alvo.
 	return append([]string{"-c:v", "h264_amf", "-usage", "ultralowlatency", "-quality", "speed",
-		"-profile:v", "high", "-rc", "cbr", "-bf", "0", "-refs", "1", "-async_depth", "1", "-forced_idr", "1"}, rcArgs(p)...)
+		"-profile:v", "high", "-rc", "hqcbr", "-bf", "0", "-refs", "1", "-async_depth", "1", "-forced_idr", "1"}, rcArgs(p)...)
 }
 
+// vbr com teto (maxrate/bufsize): em cbr a NVENC enchia cada quadro até a sua
+// fatia com dados de enchimento (o Pion joga fora) em vez de usar os bits na
+// imagem; com tela parada o quadro depois de uma mudança ficava borrado.
 func nvencArgs(p VideoParams) []string {
 	return append([]string{"-c:v", "h264_nvenc", "-preset", "p1", "-tune", "ull", "-profile:v", "high",
-		"-rc", "cbr", "-bf", "0", "-zerolatency", "1", "-delay", "0", "-forced-idr", "1"}, rcArgs(p)...)
+		"-rc", "vbr", "-bf", "0", "-zerolatency", "1", "-delay", "0", "-forced-idr", "1"}, rcArgs(p)...)
 }
 
 func qsvArgs(p VideoParams) []string {

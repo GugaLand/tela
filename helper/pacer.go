@@ -70,7 +70,12 @@ func (p *pacedVideo) Write(au []byte, dur time.Duration) {
 	pkts := p.packetizer.Packetize(au, 0)
 	p.mu.Unlock()
 	p.frames.Add(1)
-	p.bytes.Add(int64(len(au)))
+	// Conta o que vai para a rede: o Pion descarta o enchimento (NAL 12) que a
+	// NVENC em CBR punha em cada quadro, e o registro dizia "7964 kbps" quando
+	// saíam 1500.
+	for _, pkt := range pkts {
+		p.bytes.Add(int64(len(pkt.Payload)))
+	}
 	for _, pkt := range pkts {
 		p.backlog.Add(int64(pkt.MarshalSize()))
 		p.queue <- pkt
