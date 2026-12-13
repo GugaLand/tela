@@ -149,8 +149,10 @@ func (c *encoderCtl) loop(ctx context.Context, g int, p VideoParams) {
 			return runEncoder(ctx, c.ffmpeg, c.spec, p, func(au []byte) {
 				if first {
 					first = false
-					log.Printf("ffmpeg #%d (%dx%d@%d %dkbps): primeiro quadro em %v",
-						g, p.Width, p.Height, p.FPS, p.BitrateKbps, time.Since(t0).Round(time.Millisecond))
+					// O tamanho do primeiro quadro (keyframe) mostra se quem entra vê
+					// imagem nítida ou borrada: em 1440p, abaixo de ~100 KB fica borrado.
+					log.Printf("ffmpeg #%d (%dx%d@%d %dkbps): primeiro quadro em %v, %d KB",
+						g, p.Width, p.Height, p.FPS, p.BitrateKbps, time.Since(t0).Round(time.Millisecond), (len(au)+512)/1024)
 				}
 				c.onAU(g, au, p.FPS)
 			}, func(lag float64) {

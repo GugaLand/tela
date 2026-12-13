@@ -76,9 +76,15 @@ func amfArgs(p VideoParams) []string {
 // vbr com teto (maxrate/bufsize): em cbr a NVENC enchia cada quadro até a sua
 // fatia com dados de enchimento (o Pion joga fora) em vez de usar os bits na
 // imagem; com tela parada o quadro depois de uma mudança ficava borrado.
+//
+// init_qp*: sem isso a NVENC começa no mínimo de qualidade e sobe aos poucos.
+// Como cada espectador que entra liga um encoder novo (RequestKeyframe), o
+// primeiro keyframe saía com ~35 KB em 1440p (borrado até a cena mexer bastante).
+// Começando em QP 24 ele sai nítido; o controle de bitrate assume nos seguintes.
 func nvencArgs(p VideoParams) []string {
 	return append([]string{"-c:v", "h264_nvenc", "-preset", "p1", "-tune", "ull", "-profile:v", "high",
-		"-rc", "vbr", "-bf", "0", "-zerolatency", "1", "-delay", "0", "-forced-idr", "1"}, rcArgs(p)...)
+		"-rc", "vbr", "-bf", "0", "-zerolatency", "1", "-delay", "0", "-forced-idr", "1",
+		"-init_qpI", "24", "-init_qpP", "26", "-init_qpB", "28"}, rcArgs(p)...)
 }
 
 func qsvArgs(p VideoParams) []string {
