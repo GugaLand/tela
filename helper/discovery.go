@@ -214,6 +214,7 @@ func runDiscover(ctx context.Context, zt []ZTAddr, extraIPs []string) error {
 			manual = append(manual, &net.UDPAddr{IP: ip, Port: discoveryPort})
 		}
 	}
+	sendErrAt := map[string]time.Time{}
 	ask := func() {
 		ztMu.Lock()
 		targets := make([]*net.UDPAddr, 0, len(zt)+len(manual)+len(known))
@@ -230,7 +231,14 @@ func runDiscover(ctx context.Context, zt []ZTAddr, extraIPs []string) error {
 			targets = append(targets, &net.UDPAddr{IP: net.ParseIP(ip), Port: discoveryPort})
 		}
 		for _, t := range targets {
-			pc.WriteTo([]byte(discoveryQuery), t)
+			if _, err := pc.WriteTo([]byte(discoveryQuery), t); err != nil {
+				// No registro no máximo uma vez por minuto por destino.
+				k := t.IP.String()
+				if time.Since(sendErrAt[k]) > time.Minute {
+					sendErrAt[k] = time.Now()
+					log.Printf("descoberta: falha ao perguntar a %s: %v", k, err)
+				}
+			}
 		}
 	}
 
@@ -240,6 +248,7 @@ func runDiscover(ctx context.Context, zt []ZTAddr, extraIPs []string) error {
 		now := time.Now()
 		for k, e := range entries {
 			if now.Sub(e.seen) > expireAfter {
+				log.Printf("descoberta: %s sumiu da lista (%.0f s sem resposta de %s)", label(e.a), now.Sub(e.seen).Seconds(), strings.Join(e.a.IPs, ", "))
 				delete(entries, k)
 				continue
 			}
@@ -256,6 +265,7 @@ func runDiscover(ctx context.Context, zt []ZTAddr, extraIPs []string) error {
 	ask()
 	tick := time.NewTicker(1500 * time.Millisecond)
 	defer tick.Stop()
+	ztMissing := false
 	rezt := time.NewTicker(15 * time.Second)
 	defer rezt.Stop()
 	for {
@@ -264,6 +274,9 @@ func runDiscover(ctx context.Context, zt []ZTAddr, extraIPs []string) error {
 			return nil
 		case a := <-replies:
 			if a.Bye {
+				if _, ok := entries[a.ID]; ok {
+					log.Printf("descoberta: %s parou de transmitir (avisou)", label(a))
+				}
 				delete(entries, a.ID)
 				publish()
 				continue
@@ -278,6 +291,7 @@ func runDiscover(ctx context.Context, zt []ZTAddr, extraIPs []string) error {
 				a.IP, a.IPs = old.a.IP, ips
 			} else {
 				a.IPs = []string{a.IP}
+				log.Printf("descoberta: %s ao vivo (%s, %dx%d@%d, %d assistindo)", label(a), a.IP, a.Width, a.Height, a.FPS, a.Viewers)
 			}
 			entries[a.ID] = &entry{a: a, seen: time.Now()}
 			publish()
@@ -285,11 +299,41 @@ func runDiscover(ctx context.Context, zt []ZTAddr, extraIPs []string) error {
 			ask()
 			publish()
 		case <-rezt.C:
-			if fresh, err := findZeroTier(); err == nil && len(fresh) > 0 {
+			fresh, err := findZeroTier()
+			if err == nil && len(fresh) > 0 {
 				ztMu.Lock()
+				if ztSig(fresh) != ztSig(zt) {
+					log.Printf("descoberta: redes ZeroTier mudaram: %s -> %s", ztSig(zt), ztSig(fresh))
+				}
 				zt = fresh
 				ztMu.Unlock()
+			} else if !ztMissing {
+				log.Printf("descoberta: ZeroTier não encontrado agora (%v); continuo com %s", err, ztSig(zt))
 			}
+			ztMissing = err != nil || len(fresh) == 0
 		}
 	}
+}
+
+// label: nome de quem transmite para o registro ("(você)" quando é este PC).
+func label(a Announcement) string {
+	n := a.Name
+	if n == "" {
+		n = a.ID
+	}
+	if a.Self {
+		n += " (você)"
+	}
+	return n
+}
+
+func ztSig(zt []ZTAddr) string {
+	var parts []string
+	for _, z := range zt {
+		parts = append(parts, z.IP.String())
+	}
+	if len(parts) == 0 {
+		return "nenhuma"
+	}
+	return strings.Join(parts, " ")
 }

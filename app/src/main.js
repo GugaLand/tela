@@ -247,7 +247,7 @@ function startDiscover() {
   const args = ['discover', '-stdin'];
   const peers = (config.peers || []).filter(Boolean);
   if (peers.length) args.push('-peers', peers.join(','));
-  discover = runHelper(args, (ev) => {
+  const child = runHelper(args, (ev) => {
     if (ev.event === 'live') {
       // Em desenvolvimento, permite assistir a si mesmo (duas instâncias no mesmo PC).
       if (!app.isPackaged && process.env.TELA_SHOW_SELF) ev.list.forEach((a) => { a.self = false; });
@@ -256,12 +256,18 @@ function startDiscover() {
     }
     if (ev.event === 'error' && ev.code === 'no_zerotier') send('network', { ok: false });
   }, (code) => {
-    if (code !== 0 && discover) {
-      // Sem ZeroTier (ou erro): tenta de novo em alguns segundos.
+    // Parou sem o Tela pedir (stopDiscover zera "discover" antes): religa.
+    // Antes só religava com código de erro; se saísse com 0 a lista congelava
+    // e quem entrasse ao vivo depois não aparecia até reabrir o Tela.
+    if (discover === child) {
+      discover = null;
+      log(`busca "ao vivo agora" parou (código ${code}): lista esvaziada, tentando de novo em 4 s`);
       send('live', []);
       discoverRestart = setTimeout(startDiscover, 4000);
     }
   });
+  discover = child;
+  log(`busca "ao vivo agora" iniciada${peers.length ? ' (IPs extras: ' + peers.join(', ') + ')' : ''}`);
   send('network', { ok: true });
 }
 function stopDiscover() {
@@ -630,7 +636,7 @@ ipcMain.handle('logs:report', () => {
   };
   lines = collapse(lines).slice(-3000);
   // Os resumos e erros do registro inteiro vêm primeiro (são o mais útil).
-  const key = lines.filter((l) => /RESUMO|ATENÇÃO|erro|=====|sem parar|segurando o vídeo|ping voltou/.test(l));
+  const key = lines.filter((l) => /RESUMO|ATENÇÃO|erro|=====|sem parar|segurando o vídeo|ping voltou|descoberta:|busca "ao vivo agora"/.test(l));
   const head = [
     `Relatório do Tela ${app.getVersion()} — ${new Date().toLocaleString('pt-BR')}`,
     `Windows ${os.release()} · ${os.cpus()[0] ? os.cpus()[0].model.trim() : '?'} (${os.cpus().length} núcleos) · ${Math.round(os.totalmem() / 2 ** 30)} GB`,
