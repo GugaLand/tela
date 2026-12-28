@@ -543,12 +543,45 @@ function finishUpdate() {
     config.launcherPath = target;
     saveConfig();
     log(`atualização: ${target} agora é o Tela ${app.getVersion()}`);
+    ensureStartMenu();
     fs.promises.rm(updateDir(), { recursive: true, force: true }).catch(() => {});
   }, (e) => {
     if (++tries < 10) setTimeout(attempt, 1000);
     else log(`atualização: não deu para trocar ${target} (${e.message}); este Tela continua em ${src}`);
   });
   attempt();
+}
+
+// ---------- Menu Iniciar ----------
+// O Tela é um .exe solto, e a pesquisa do Windows (tecla Windows + digitar) só
+// acha programas com atalho no Menu Iniciar. Cria o atalho ao abrir e o corrige
+// se o Tela.exe mudar de pasta. Se a pessoa apagar o atalho, não volta.
+function ensureStartMenu() {
+  if (!app.isPackaged || !launcherPath || !fs.existsSync(launcherPath)) return;
+  const target = path.resolve(launcherPath);
+  const inside = (dir) => target.toLowerCase().startsWith(path.resolve(dir).toLowerCase() + path.sep);
+  // Baixado da atualização ou aberto de dentro de um .zip: esse arquivo some depois.
+  if (inside(updateDir()) || inside(app.getPath('temp'))) return;
+  const same = (p) => !!p && path.resolve(p).toLowerCase() === target.toLowerCase();
+  const lnk = path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Tela.lnk');
+  try {
+    if (fs.existsSync(lnk)) {
+      let current = null;
+      try { current = shell.readShortcutLink(lnk).target; } catch {}
+      if (same(current)) {
+        if (!same(config.startMenuTarget)) { config.startMenuTarget = target; saveConfig(); }
+        return;
+      }
+    } else if (same(config.startMenuTarget)) return; // a pessoa apagou
+    fs.mkdirSync(path.dirname(lnk), { recursive: true });
+    const ok = shell.writeShortcutLink(lnk, 'create', {
+      target, cwd: path.dirname(target), description: 'Compartilhar a tela com os amigos',
+    });
+    if (!ok) { log('Menu Iniciar: não deu para criar o atalho'); return; }
+    config.startMenuTarget = target;
+    saveConfig();
+    log(`Menu Iniciar: atalho criado para ${target}`);
+  } catch (e) { log('Menu Iniciar: não deu para criar o atalho:', e.message); }
 }
 
 // ---------- IPC ----------
@@ -926,6 +959,7 @@ app.whenReady().then(() => {
   const fromUpdate = launcherPath && path.resolve(launcherPath).toLowerCase().startsWith(updateDir().toLowerCase());
   if (process.argv.some((x) => /^"?--tela-replace=/.test(x))) finishUpdate();
   else if (!fromUpdate) fs.promises.rm(updateDir(), { recursive: true, force: true }).catch(() => {});
+  ensureStartMenu();
   if (updateHours() !== -1) setTimeout(checkUpdate, 8000);
   scheduleUpdates();
 });

@@ -14,6 +14,7 @@ servidores na internet, sem mexer no modem.
 
 1. Tenha o **ZeroTier** aberto e conectado à rede do grupo.
 2. Abra o **Tela.exe**. Na primeira vez ele leva alguns segundos para preparar os arquivos; depois abre na hora.
+   - Depois disso dá para achar pela pesquisa do Windows: tecla **Windows** e digite **Tela** (ele cria um atalho no Menu Iniciar; se você apagar, ele não volta).
    - Se o Windows mostrar "O Windows protegeu o computador", clique em **Mais informações** → **Executar assim mesmo** (o programa não tem assinatura digital paga).
 3. **Assistir:** clique em quem está em "Ao vivo agora".
 4. **Transmitir:** clique em **Transmitir**, escolha a tela ou o aplicativo, a resolução e os quadros por segundo, e clique em **Ao vivo**.
