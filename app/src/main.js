@@ -19,11 +19,16 @@ app.commandLine.appendSwitch('disable-features', 'WebRtcHideLocalIpsWithMdns');
 // frente (duas cópias disputariam a pasta de dados e demorariam ~6 s para abrir).
 // Em desenvolvimento, a "janela de espectador de teste" (TELA_SHOW_SELF) usa uma
 // pasta de dados separada e pode rodar junto.
+let secondCopy = false;
 const devSecondInstance = !app.isPackaged && !!process.env.TELA_SHOW_SELF;
 if (devSecondInstance) {
   app.setPath('userData', path.join(app.getPath('appData'), 'Tela-espectador-teste'));
 } else if (!app.requestSingleInstanceLock()) {
-  app.quit();
+  // A outra cópia já foi avisada (second-instance). Sai antes de abrir qualquer
+  // coisa: com app.quit() o "ready" ainda rodava e esta cópia chegava a mexer
+  // nos atalhos, no helper e na pasta da atualização da que está aberta.
+  secondCopy = true;
+  app.exit(0);
 }
 app.on('second-instance', (_e, argv) => {
   const l = launcherFromArgv(argv);
@@ -60,14 +65,15 @@ function showWindow() {
 const helperDir = app.isPackaged
   ? path.join(process.resourcesPath, 'bin')
   : path.join(__dirname, '..', '..', 'helper', 'bin');
-const ffmpegExe = path.join(helperDir, 'ffmpeg.exe');
+const bundledFfmpeg = path.join(helperDir, 'ffmpeg.exe');
+let stableFfmpeg = null;
+const ffmpegPath = () => (stableFfmpeg && fs.existsSync(stableFfmpeg) ? stableFfmpeg : bundledFfmpeg);
 let helperExe = path.join(helperDir, 'tela-helper.exe');
 
 // Firewall: a regra do Windows vale para o caminho exato do programa, e cada
 // versão do Tela fica numa pasta diferente — então o Windows pedia permissão de
 // novo a cada atualização. O helper (é ele que recebe as conexões) passa a rodar
 // sempre de %LOCALAPPDATA%\Tela\bin, copiado de lá quando a versão muda.
-// O ffmpeg continua dentro da pasta da versão (ele não recebe conexões).
 function useStableHelper() {
   if (!app.isPackaged || !process.env.LOCALAPPDATA) return;
   const dir = path.join(process.env.LOCALAPPDATA, 'Tela', 'bin');
@@ -87,6 +93,39 @@ function useStableHelper() {
   } catch (e) {
     log('não deu para usar o helper em lugar fixo (segue o da pasta da versão):', e.message);
   }
+}
+
+// O ffmpeg também fica em %LOCALAPPDATA%\Tela\bin, mas por outro motivo: até a
+// 2.1.4, abrir um Tela.exe de outra versão apagava a pasta da versão aberta
+// (portable.nsi), e a pessoa ficava sem transmitir (no_ffmpeg). É um segundo
+// nome para o mesmo arquivo (hard link): não ocupa mais espaço, e apagar a pasta
+// da versão não o apaga.
+function useStableFfmpeg() {
+  if (!app.isPackaged || !process.env.LOCALAPPDATA) return;
+  const dir = path.join(process.env.LOCALAPPDATA, 'Tela', 'bin');
+  const name = `ffmpeg-${app.getVersion()}.exe`;
+  const dst = path.join(dir, name);
+  const stat = (p) => { try { return fs.statSync(p, { bigint: true }); } catch { return null; } };
+  try {
+    const from = stat(bundledFfmpeg);
+    const to = stat(dst);
+    if (from && !(to && to.ino === from.ino && to.dev === from.dev)) {
+      fs.mkdirSync(dir, { recursive: true });
+      const tmp = dst + '.novo';
+      fs.rmSync(tmp, { force: true });
+      fs.linkSync(bundledFfmpeg, tmp);
+      fs.renameSync(tmp, dst);
+    }
+    if (from || to) stableFfmpeg = dst;
+  } catch (e) {
+    log('não deu para guardar o ffmpeg em lugar fixo (segue o da pasta da versão):', e.message);
+  }
+  // Os de versões anteriores (se algum estiver em uso, fica para a próxima).
+  try {
+    for (const f of fs.readdirSync(dir)) {
+      if (/^ffmpeg-.*\.exe(\.novo)?$/.test(f) && f !== name) fs.rm(path.join(dir, f), { force: true }, () => {});
+    }
+  } catch {}
 }
 
 let win = null;
@@ -199,7 +238,7 @@ function helperOnce(args) {
 let probeDone = null;
 function probeEncoder() {
   probeDone = new Promise((resolve) => {
-    runHelper(['probe', '-ffmpeg', ffmpegExe], (ev) => {
+    runHelper(['probe', '-ffmpeg', ffmpegPath()], (ev) => {
       if (ev.event === 'probe' && ev.ok) {
         config.encoder = ev.encoder;
         config.hardware = ev.hardware;
@@ -343,7 +382,7 @@ function startBroadcast(opts, restart = false) {
   wantLive = true;
   liveOpts = opts;
   if (!restart || !liveId) liveId = require('crypto').randomBytes(6).toString('hex');
-  const args = ['serve', '-stdin', '-ffmpeg', ffmpegExe, '-id', liveId, '-name', config.name, '-title', opts.title,
+  const args = ['serve', '-stdin', '-ffmpeg', ffmpegPath(), '-id', liveId, '-name', config.name, '-title', opts.title,
     '-res', String(opts.res ?? 1080), '-fps', String(opts.fps ?? 60),
     // O próprio Tela (e o som de quem você está assistindo) nunca vai no áudio.
     '-parent-pid', String(process.pid),
@@ -529,8 +568,8 @@ ipcMain.handle('update:install', async () => {
 });
 
 // Aberto pela atualização: este Tela veio do arquivo baixado (launcherPath) e
-// troca o Tela.exe antigo por ele. O antigo já fechou; tenta por alguns segundos
-// caso o Windows ainda esteja soltando o arquivo.
+// troca o Tela.exe antigo por ele. O antigo já fechou; tenta por um minuto caso o
+// Windows ainda esteja soltando o arquivo ou a pessoa tenha clicado nele de novo.
 function finishUpdate() {
   const a = process.argv.find((x) => /^"?--tela-replace=/.test(x));
   if (!a || !launcherPath) return;
@@ -546,7 +585,7 @@ function finishUpdate() {
     ensureStartMenu();
     fs.promises.rm(updateDir(), { recursive: true, force: true }).catch(() => {});
   }, (e) => {
-    if (++tries < 10) setTimeout(attempt, 1000);
+    if (++tries < 60) setTimeout(attempt, 1000);
     else log(`atualização: não deu para trocar ${target} (${e.message}); este Tela continua em ${src}`);
   });
   attempt();
@@ -928,6 +967,7 @@ function devScreenshots() {
 }
 
 app.whenReady().then(() => {
+  if (secondCopy) return;
   fs.mkdirSync(app.getPath('logs'), { recursive: true });
   // O registro não cresce para sempre: passou de 2 MB, vira tela-antigo.log.
   try { if (fs.statSync(logFile()).size > 2 * 2 ** 20) fs.renameSync(logFile(), path.join(app.getPath('logs'), 'tela-antigo.log')); } catch {}
@@ -944,6 +984,7 @@ app.whenReady().then(() => {
   screen.getAllDisplays().forEach((d, i) => log(`monitor ${i}: ${d.size.width}x${d.size.height} escala ${d.scaleFactor}`));
   loadConfig();
   useStableHelper();
+  useStableFfmpeg();
   createWindow();
   createTray();
   registerGlobalHotkeys();

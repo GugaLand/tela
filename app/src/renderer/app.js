@@ -269,7 +269,7 @@ const ERRORS = {
   window_gone: 'A janela que você estava transmitindo foi fechada.',
   no_zerotier: 'Não encontramos o ZeroTier. Abra o ZeroTier e tente de novo.',
   no_encoder: 'Não foi possível iniciar a transmissão neste computador.',
-  no_ffmpeg: 'Está faltando um arquivo do Tela (o antivírus pode ter apagado). Baixe o Tela de novo.',
+  no_ffmpeg: 'Está faltando um arquivo do Tela. Clique com o botão direito no ícone do Tela perto do relógio, escolha "Sair do Tela" e abra de novo: ele se conserta sozinho.',
   no_monitor: 'Essa tela não foi encontrada. Escolha de novo o que transmitir.',
   network: 'Outro programa está usando a conexão do Tela. Feche outras cópias do Tela e tente de novo.',
   crashed: 'A transmissão parou inesperadamente.',
