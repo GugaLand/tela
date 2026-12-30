@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- versionCode e versionName vêm do build.js (mesma versão do Tela do PC). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="br.tela.celular">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Atualização automática pelas releases do GitHub. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+    <!-- usesCleartextTraffic: a conversa com o PC é dentro da rede de casa (ws://). -->
+    <application android:label="Tela" android:icon="@mipmap/icone" android:theme="@style/Tela"
+        android:allowBackup="false" android:hardwareAccelerated="true" android:usesCleartextTraffic="true">
+        <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask"
+            android:supportsPictureInPicture="true" android:resizeableActivity="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <receiver android:name=".InstallReceiver" android:exported="false" />
+    </application>
+</manifest>

@@ -1104,6 +1104,23 @@
         <span>Avisar quando alguém entrar ao vivo<br><span class="muted">Aparece um aviso perto do relógio; clique nele para assistir.</span></span>
       </label>
 
+      <div class="field-label theme-label">Celular</div>
+      <label class="check-row phone-row">
+        <input type="checkbox" id="set-phone">
+        <span>Ver no celular<br><span class="muted">Assista aos seus amigos num celular Android, pelo Wi-Fi da sua casa. Este PC precisa ficar ligado, com o Tela aberto.</span></span>
+      </label>
+      <p id="phone-msg" class="muted" hidden></p>
+      <div id="phone-panel" class="phone-panel" hidden>
+        <img src="qr-celular.svg" alt="QR code para baixar o app" width="132" height="132">
+        <div class="phone-steps">
+          <div><b>1.</b> Aponte a câmera do celular para baixar o app. <span class="muted">Se já tem, pule.</span></div>
+          <div><b>2.</b> Abra o Tela no celular e digite o código:</div>
+          <div id="phone-code" class="phone-code"></div>
+          <div class="muted"><span id="phone-count"></span> Endereço deste PC: <span id="phone-ip"></span></div>
+          <button id="btn-phone-forget" class="link">Desconectar todos os celulares</button>
+        </div>
+      </div>
+
       <div class="field-label theme-label">Atualizações</div>
       <div class="update-row">
         <label for="set-update-hours">Procurar versão nova</label>

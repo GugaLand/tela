@@ -1227,6 +1227,7 @@ function openSettings() {
   const uh = [-1, 0, 1, 3, 6, 12, 24].includes(state.config.updateHours) ? state.config.updateHours : 6;
   $('#set-update-hours').value = String(uh);
   $('#check-update-msg').hidden = true;
+  window.tela.getPhone().then(renderPhone);
   show('settings');
   $('#set-name').focus();
 }
@@ -1274,6 +1275,44 @@ $('#set-tray').addEventListener('change', async () => {
 });
 $('#set-notify-live').addEventListener('change', async () => {
   state.config = await window.tela.setConfig({ notifyLive: $('#set-notify-live').checked });
+});
+
+// Ver no celular: liga na hora (sem esperar o Salvar), como as opções acima.
+const PHONE_ERRORS = {
+  no_lan: 'Este PC está sem rede de casa (cabo ou Wi-Fi). Tentando de novo…',
+  no_zerotier: 'O ZeroTier está desligado. Tentando de novo…',
+};
+function renderPhone(p) {
+  $('#set-phone').checked = !!p.on;
+  $('#phone-panel').hidden = !(p.on && p.ok);
+  $('#phone-msg').hidden = !p.on || p.ok;
+  $('#phone-msg').textContent = p.error ? PHONE_ERRORS[p.error] || 'Não deu para ligar agora. Tentando de novo…' : 'Ligando…';
+  if (!p.ok) return;
+  $('#phone-code').textContent = `${p.code.slice(0, 3)} ${p.code.slice(3)}`;
+  $('#phone-ip').textContent = (p.ips || []).join(' ou ');
+  $('#phone-count').textContent = p.phones ? `${p.phones} celular${p.phones > 1 ? 'es' : ''} com o Tela aberto agora.` : '';
+}
+window.tela.onPhone(renderPhone);
+$('#set-phone').addEventListener('change', async () => {
+  const on = $('#set-phone').checked;
+  // O celular se conecta a este PC: precisa da mesma regra do firewall de quem transmite.
+  if (on && !(await window.tela.firewallCheck())) {
+    $('#phone-msg').hidden = false;
+    $('#phone-msg').textContent = 'O Windows vai pedir permissão: clique em Sim.';
+    if (!(await window.tela.firewallSetup())) {
+      $('#set-phone').checked = false;
+      $('#phone-msg').textContent = 'Sem a permissão do Windows, o celular não consegue se conectar a este PC.';
+      return;
+    }
+  }
+  renderPhone(await window.tela.setPhone(on));
+});
+$('#btn-phone-forget').addEventListener('click', async (e) => {
+  const b = e.currentTarget;
+  const label = 'Desconectar todos os celulares';
+  await window.tela.forgetPhones();
+  b.textContent = 'Pronto: cada celular vai precisar do código de novo';
+  setTimeout(() => { b.textContent = label; }, 5000);
 });
 
 // Clicou no aviso "Fulano está ao vivo" (perto do relógio): abre assistindo.

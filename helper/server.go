@@ -129,7 +129,9 @@ func (v *viewer) send(msg any) error {
 
 const h264Fmtp = "level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=64001f"
 
-func newBroadcaster(zt []ZTAddr, icePort int) (*Broadcaster, error) {
+// newRTC prepara o WebRTC (H.264 + Opus) preso aos endereços dados. icePort 0:
+// porta qualquer (usado por quem só recebe).
+func newRTC(zt []ZTAddr, icePort int) (*webrtc.API, error) {
 	m := &webrtc.MediaEngine{}
 	fb := []webrtc.RTCPFeedback{{Type: "nack"}, {Type: "nack", Parameter: "pli"}, {Type: "ccm", Parameter: "fir"}, {Type: "goog-remb"}, {Type: "transport-cc"}}
 	// O encoder gera perfil High sem B-frames. Oferecemos High, depois Main e
@@ -159,8 +161,9 @@ func newBroadcaster(zt []ZTAddr, icePort int) (*Broadcaster, error) {
 		return nil, err
 	}
 
-	// Só ZeroTier: filtra interfaces/IPs e usa UMA porta UDP para todo mundo
-	// (facilita o firewall). Sem STUN/TURN, sem mDNS.
+	// Só a rede pedida (ZeroTier, ou a de casa para o celular): filtra
+	// interfaces/IPs e usa UMA porta UDP para todo mundo (facilita o firewall).
+	// Sem STUN/TURN, sem mDNS.
 	ztNames := map[string]bool{}
 	for _, z := range zt {
 		ztNames[z.IfName] = true
@@ -176,10 +179,14 @@ func newBroadcaster(zt []ZTAddr, icePort int) (*Broadcaster, error) {
 	se := webrtc.SettingEngine{}
 	se.SetInterfaceFilter(func(name string) bool { return ztNames[name] })
 	se.SetIPFilter(ipOK)
+	se.SetIncludeLoopbackCandidate(len(zt) > 0 && zt[0].IP.IsLoopback()) // só testes (-ip 127.0.0.1)
 	se.SetNetworkTypes([]webrtc.NetworkType{webrtc.NetworkTypeUDP4})
 	se.SetICEMulticastDNSMode(ice.MulticastDNSModeDisabled)
 	var muxes []ice.UDPMux
 	for _, z := range zt {
+		if icePort == 0 {
+			break
+		}
 		conn, err := retryListen(func() (*net.UDPConn, error) {
 			return net.ListenUDP("udp4", &net.UDPAddr{IP: z.IP, Port: icePort})
 		})
@@ -188,10 +195,17 @@ func newBroadcaster(zt []ZTAddr, icePort int) (*Broadcaster, error) {
 		}
 		muxes = append(muxes, ice.NewUDPMuxDefault(ice.UDPMuxParams{UDPConn: conn}))
 	}
-	se.SetICEUDPMux(ice.NewMultiUDPMuxDefault(muxes...))
+	if len(muxes) > 0 {
+		se.SetICEUDPMux(ice.NewMultiUDPMuxDefault(muxes...))
+	}
+	return webrtc.NewAPI(webrtc.WithMediaEngine(m), webrtc.WithInterceptorRegistry(ir), webrtc.WithSettingEngine(se)), nil
+}
 
-	api := webrtc.NewAPI(webrtc.WithMediaEngine(m), webrtc.WithInterceptorRegistry(ir), webrtc.WithSettingEngine(se))
-
+func newBroadcaster(zt []ZTAddr, icePort int) (*Broadcaster, error) {
+	api, err := newRTC(zt, icePort)
+	if err != nil {
+		return nil, err
+	}
 	track, err := webrtc.NewTrackLocalStaticRTP(
 		webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypeH264, ClockRate: 90000, SDPFmtpLine: h264Fmtp},
 		"video", "tela-video")

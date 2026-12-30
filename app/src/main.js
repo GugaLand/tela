@@ -291,6 +291,7 @@ function startDiscover() {
       // Em desenvolvimento, permite assistir a si mesmo (duas instâncias no mesmo PC).
       if (!app.isPackaged && process.env.TELA_SHOW_SELF) ev.list.forEach((a) => { a.self = false; });
       send('live', ev.list);
+      phoneLive(ev.list);
       checkNewLive(ev.list);
     }
     if (ev.event === 'error' && ev.code === 'no_zerotier') send('network', { ok: false });
@@ -302,6 +303,7 @@ function startDiscover() {
       discover = null;
       log(`busca "ao vivo agora" parou (código ${code}): lista esvaziada, tentando de novo em 4 s`);
       send('live', []);
+      phoneLive([]);
       discoverRestart = setTimeout(startDiscover, 4000);
     }
   });
@@ -313,6 +315,66 @@ function stopDiscover() {
   clearTimeout(discoverRestart);
   if (discover) { const d = discover; discover = null; d.stdin.end(); setTimeout(() => d.kill(), 1000); }
 }
+
+// ---------- Ver no celular ----------
+// O app do Android (pasta android/) não usa o ZeroTier: o helper recebe a
+// transmissão do amigo e repassa pela rede de casa (helper/phone.go). Só roda
+// com a opção ligada nas Configurações. config.phoneKey é a chave que o celular
+// recebe ao digitar o código; trocar a chave desconecta todos.
+let phone = null;
+let phoneRestart = null;
+let phoneList = [];
+let phoneState = { on: false };
+function setPhoneState(patch) {
+  phoneState = { ...phoneState, ...patch };
+  send('phone', phoneState);
+}
+const phoneSay = (msg) => { if (phone && phone.stdin.writable) phone.stdin.write(JSON.stringify(msg) + '\n'); };
+function phoneInit() { phoneSay({ cmd: 'init', key: config.phoneKey, name: config.name }); }
+function phoneLive(list) { phoneList = list; phoneSay({ cmd: 'live', list }); }
+function startPhone() {
+  stopPhone();
+  if (!config.phoneOn) return;
+  if (!config.phoneKey) { config.phoneKey = crypto.randomBytes(24).toString('base64url'); saveConfig(); }
+  const args = ['phone', '-stdin'];
+  if (!app.isPackaged && process.env.TELA_TEST_IP) args.push('-ip', process.env.TELA_TEST_IP); // só testes
+  setPhoneState({ on: true, ok: false, error: '', phones: 0 });
+  const child = runHelper(args, (ev) => {
+    if (child !== phone) return;
+    if (ev.event === 'phone') setPhoneState(ev.ok ? { ok: true, error: '', code: ev.code, ips: ev.ips } : { ok: false, error: ev.error });
+    else if (ev.event === 'phone-code') setPhoneState({ code: ev.code });
+    else if (ev.event === 'phones') setPhoneState({ phones: ev.count });
+  }, (code) => {
+    if (child !== phone) return;
+    phone = null;
+    log(`celular: o repasse parou (código ${code}); tentando de novo em 10 s`);
+    setPhoneState({ ok: false, phones: 0, error: phoneState.error || 'parou' });
+    phoneRestart = setTimeout(startPhone, 10000);
+  });
+  child.stdin.on('error', () => {}); // o helper pode sair antes de ler
+  phone = child;
+  phoneInit();
+  phoneLive(phoneList);
+  log('celular: "Ver no celular" ligado');
+}
+function stopPhone() {
+  clearTimeout(phoneRestart);
+  if (phone) { const p = phone; phone = null; p.stdin.end(); setTimeout(() => p.kill(), 1000); }
+}
+ipcMain.handle('phone:get', () => phoneState);
+ipcMain.handle('phone:set', (_e, on) => {
+  config.phoneOn = !!on;
+  saveConfig();
+  if (on) startPhone();
+  else { stopPhone(); phoneState = { on: false }; send('phone', phoneState); log('celular: "Ver no celular" desligado'); }
+  return phoneState;
+});
+ipcMain.handle('phone:forget', () => {
+  config.phoneKey = crypto.randomBytes(24).toString('base64url');
+  saveConfig();
+  phoneInit();
+  log('celular: chave trocada, todos desconectados');
+});
 
 // ---------- Seleção de captura ----------
 async function listSources() {
@@ -633,6 +695,7 @@ ipcMain.handle('config:set', (_e, patch) => {
   config = { ...config, ...patch };
   saveConfig();
   if (peersChanged) startDiscover();
+  if ('name' in patch) phoneInit();
   if (patch.theme || patch.customTheme) applyThemeToWindow();
   if (patch.hotkeys) registerGlobalHotkeys();
   if ('updateHours' in patch) { log(`configuração: procurar atualização ${updateHours() > 0 ? `a cada ${updateHours()} h` : updateHours() === 0 ? 'só ao abrir' : 'nunca'}`); scheduleUpdates(); }
@@ -708,7 +771,7 @@ ipcMain.handle('logs:report', () => {
   };
   lines = collapse(lines).slice(-3000);
   // Os resumos e erros do registro inteiro vêm primeiro (são o mais útil).
-  const key = lines.filter((l) => /RESUMO|ATENÇÃO|erro|=====|sem parar|segurando o vídeo|ping voltou|descoberta:|busca "ao vivo agora"/.test(l));
+  const key = lines.filter((l) => /RESUMO|ATENÇÃO|erro|=====|sem parar|segurando o vídeo|ping voltou|descoberta:|busca "ao vivo agora"|celular/.test(l));
   const head = [
     `Relatório do Tela ${app.getVersion()} — ${new Date().toLocaleString('pt-BR')}`,
     `Windows ${os.release()} · ${os.cpus()[0] ? os.cpus()[0].model.trim() : '?'} (${os.cpus().length} núcleos) · ${Math.round(os.totalmem() / 2 ** 30)} GB`,
@@ -989,6 +1052,7 @@ app.whenReady().then(() => {
   createTray();
   registerGlobalHotkeys();
   startDiscover();
+  startPhone();
   probeEncoder();
   startSysLoad();
   // Atualização automática: lembra de onde a pessoa abre o Tela.exe (se um dia
@@ -1008,6 +1072,7 @@ app.whenReady().then(() => {
 app.on('window-all-closed', () => {
   stopBroadcast();
   stopDiscover();
+  stopPhone();
   app.quit();
 });
 
@@ -1015,6 +1080,7 @@ app.on('will-quit', () => {
   globalShortcut.unregisterAll();
   stopBroadcast();
   stopDiscover();
+  stopPhone();
   if (sysload) { try { sysload.stdin.end(); } catch {} }
   if (tray && !tray.isDestroyed()) tray.destroy();
 });

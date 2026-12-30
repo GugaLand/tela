@@ -509,6 +509,13 @@ body.fullscreen .fs-off { display: block; }
 @keyframes hk-blink { 50% { opacity: .55; } }
 .hk-msg { color: #fa777c; font-size: 13px; margin: 8px 0 0; }
 /* ---------- atualizações e créditos (Configurações) ---------- */
+.phone-row { margin-top: 6px; }
+.phone-panel { display: flex; gap: 16px; align-items: center; margin-top: 12px; padding: 14px; border-radius: 10px; background: rgba(0, 0, 0, .25); font-size: 14px; }
+.phone-panel img { flex: none; border-radius: 8px; }
+.phone-steps { display: grid; gap: 6px; }
+.phone-steps .muted { font-size: 12px; }
+.phone-steps .link { margin: 0; justify-self: start; }
+.phone-code { font: 700 30px ui-monospace, Consolas, monospace; letter-spacing: 3px; color: var(--text-strong, #fff); user-select: text; }
 .update-row { display: flex; align-items: center; gap: 12px; font-size: 14px; }
 .update-row label { flex: none; }
 .update-row select.input { flex: 1; padding: 8px 10px; cursor: pointer; color-scheme: dark; }

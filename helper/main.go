@@ -49,6 +49,7 @@ func exeDir() string {
 //
 //	tela-helper [serve] [flags]   transmite (padrão)
 //	tela-helper discover [-peers ip1,ip2]   lista quem está ao vivo (JSON no stdout)
+//	tela-helper phone             repassa as transmissões para o celular (rede de casa)
 //	tela-helper firewall          cria as regras do firewall do Windows (pede UAC)
 //	tela-helper firewall-check    sai com código 0 se as regras já existem
 func main() {
@@ -152,6 +153,12 @@ func main() {
 			log.Fatal(err)
 		}
 		return
+	case "phone":
+		fs.Parse(args)
+		if err := runPhone(*watchStdin, *ipFlag); err != nil {
+			emit("phone", map[string]any{"ok": false, "error": err.Error()})
+			log.Fatal(err)
+		}
 	case "serve":
 		serve(fs, args, port, ipFlag, watchStdin)
 	default:

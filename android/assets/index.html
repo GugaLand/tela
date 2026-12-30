@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Tela</title>
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<main id="home">
+  <header><h1>Tela</h1><span class="grow"></span><button id="btn-pc" class="chip" hidden></button><button id="btn-set" class="gear" aria-label="Configurações"><svg viewBox="0 0 24 24"><path d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3.3h-4l-.4 2.600a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.500L6.6 11a7.6 7.6 0 0 0 0 2l-2.2 1.6 2 3.5 2.5-1a7.4 7.4 0 0 0 1.7 1l.4 2.600h4l.4-2.600a7.4 7.4 0 0 0 1.7-1l2.5 1 2-3.500zM13 15.500a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg></button></header>
+  <div id="update" class="bar" hidden><span id="update-text"></span><button id="btn-update" class="btn small">Atualizar</button></div>
+
+  <section id="s-find" class="center">
+    <div class="spin" id="find-spin"></div>
+    <h2 id="find-title">Procurando seu PC…</h2>
+    <div id="pcs"></div>
+    <div id="find-help" hidden>
+      <ol>
+        <li>No PC, abra o Tela.</li>
+        <li>Vá em <b>Configurações</b> e ligue <b>Ver no celular</b>.</li>
+        <li>O celular precisa estar no Wi-Fi da mesma casa, não na rede de convidados.</li>
+      </ol>
+      <button id="btn-find" class="btn">Procurar de novo</button>
+      <details><summary>Digitar o endereço do PC</summary>
+        <p>Ele aparece no Tela do PC, junto do código.</p>
+        <form id="f-ip"><input id="in-ip" inputmode="decimal" placeholder="192.168.0.10" autocomplete="off"><button class="btn small">Ir</button></form>
+      </details>
+    </div>
+  </section>
+
+  <section id="s-code" class="center" hidden>
+    <h2>Digite o código</h2>
+    <p>Ele aparece no Tela do PC<span id="code-pc"></span>, em <b>Configurações</b>, embaixo de <b>Ver no celular</b>.</p>
+    <form id="f-code"><input id="in-code" class="code" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="000000"><button class="btn">Ligar</button></form>
+    <p id="code-err" class="err"></p>
+    <button id="btn-code-back" class="link">Escolher outro PC</button>
+  </section>
+
+  <section id="s-live" hidden>
+    <h2 class="left">Ao vivo agora</h2>
+    <div id="cards"></div>
+    <div id="empty" class="center"><p class="big">Ninguém está transmitindo</p><p>Quando um amigo entrar ao vivo, ele aparece aqui.</p></div>
+  </section>
+  <section id="s-set" hidden>
+    <h2 class="left">Configurações</h2>
+    <h3>Aparência</h3>
+    <div id="themes"></div>
+    <div id="set-pip-box"><h3>Janela flutuante</h3>
+      <label class="row"><input type="checkbox" id="set-pip"><span>Abrir sozinha ao sair do Tela<small>Assistindo a alguém, o vídeo continua numa janelinha por cima dos outros apps.</small></span></label></div>
+    <h3>Ajuda</h3>
+    <button id="btn-report" class="btn wide">Enviar relatório</button>
+    <p id="report-msg">Salva um arquivo em Downloads e abre as opções para mandar no WhatsApp, Discord…</p>
+    <h3>Atualização</h3>
+    <label class="field" for="set-hours">Procurar versão nova</label>
+    <select id="set-hours">
+      <option value="0">Só ao abrir o Tela</option>
+      <option value="1">A cada 1 hora</option>
+      <option value="3">A cada 3 horas</option>
+      <option value="6">A cada 6 horas</option>
+      <option value="12">A cada 12 horas</option>
+      <option value="24">Uma vez por dia</option>
+      <option value="-1">Nunca (só pelo botão)</option>
+    </select>
+    <button id="btn-check" class="btn wide ghost">Procurar agora</button>
+    <p id="check-msg"></p>
+    <button id="btn-set-back" class="link">Voltar</button>
+  </section>
+  <footer id="foot"></footer>
+</main>
+
+<div id="watch" hidden>
+  <video id="video" autoplay playsinline muted></video>
+  <audio id="audio" autoplay></audio>
+  <div id="status"><div class="spin"></div><span id="status-text"></span></div>
+  <div id="ctl">
+    <div class="top"><button id="btn-back" class="ico" aria-label="Voltar"><svg viewBox="0 0 24 24"><path d="M20 11H7.8l5.6-5.6L12 4l-8 8 8 8 1.4-1.4L7.8 13H20z"/></svg></button>
+      <div class="who"><b id="w-name"></b><span id="w-title"></span></div><span id="w-info"></span></div>
+    <div class="bottom">
+      <button id="btn-mute" class="ico" aria-label="Som"><svg viewBox="0 0 24 24"><path class="on" d="M3 9v6h4l5 5V4L7 9zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/><path class="off" d="M3 9v6h4l5 5V4L7 9zm18.4.6L20 8.2l-2.4 2.4-2.4-2.4-1.4 1.4 2.4 2.4-2.4 2.4 1.4 1.4 2.4-2.4 2.4 2.4 1.4-1.4-2.4-2.4z"/></svg></button>
+      <span class="grow"></span>
+      <button id="btn-pip" class="ico" aria-label="Janela flutuante"><svg viewBox="0 0 24 24"><path d="M19 11h-8v6h8zm4 8V5a2 2 0 0 0-2-2H3a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h18a2 2 0 0 0 2-2zm-2 0H3V5h18z"/></svg></button>
+      <button id="btn-full" class="ico" aria-label="Tela cheia"><svg viewBox="0 0 24 24"><path d="M5 14H3v7h7v-2H5zm-2-4h2V5h5V3H3zm16 9h-5v2h7v-7h-2zM14 3v2h5v5h2V3z"/></svg></button>
+    </div>
+  </div>
+</div>
+<script src="app.js"></script>
+</body>
+</html>

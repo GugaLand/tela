@@ -19,7 +19,8 @@ servidores na internet, sem mexer no modem.
 3. **Assistir:** clique em quem está em "Ao vivo agora".
 4. **Transmitir:** clique em **Transmitir**, escolha a tela ou o aplicativo, a resolução e os quadros por segundo, e clique em **Ao vivo**.
    - Na primeira transmissão o Windows pede permissão para os amigos conseguirem se conectar. Clique em **Sim**. Isso cria uma regra só no firewall do próprio PC; **o modem não precisa de nenhuma configuração**.
-5. Não aparece ninguém? Na engrenagem (**Configurações**) dá para digitar o endereço ZeroTier do amigo.
+5. **Ver no celular (Android):** em **Configurações**, marque **Ver no celular**, baixe o app pelo QR code e digite nele o código que aparece. O celular precisa estar no Wi-Fi da mesma casa, e o PC ligado com o Tela aberto.
+6. Não aparece ninguém? Na engrenagem (**Configurações**) dá para digitar o endereço ZeroTier do amigo.
 
 O programa fica guardado em `%LOCALAPPDATA%\Tela` e as configurações em `%APPDATA%\Tela`.
 Os registros (para pedir ajuda) ficam em `%APPDATA%\Tela\logs`.
@@ -41,6 +42,7 @@ Os registros (para pedir ajuda) ficam em `%APPDATA%\Tela\logs`.
 
 - **helper/** — Go. Captura com Windows Graphics Capture (`gfxcapture` do ffmpeg), escala e converte cor na GPU, codifica com NVENC/AMF/QSV (testados nessa ordem, com fallback para x264). O H.264 é escrito uma vez num track do Pion compartilhado por todos os espectadores. ICE só nos IPs do ZeroTier, uma porta UDP fixa, sem STUN/TURN/mDNS. O áudio usa WASAPI *process loopback* (COM chamado direto do Go, sem cgo).
 - **app/** — Electron. Tela inicial, descoberta, seleção de captura com miniaturas, espectador (grade com várias transmissões).
+- **android/** — app para assistir pelo celular. É uma página (WebView) com um pouco de Java para achar o PC, girar a tela e se atualizar. O celular não entra no ZeroTier: com "Ver no celular" ligado, o helper (`phone.go`) recebe a transmissão do amigo e repassa os mesmos pacotes pela rede de casa, sem converter nada. O celular é ligado ao PC por um código de 6 números.
 - **Ajuste automático** — a saúde de cada espectador vem dos relatórios RTCP (perda e ping); o atraso do encoder indica PC sobrecarregado. Uma "escada" desce bitrate → FPS → resolução e volta aos poucos. Troca de qualidade sem piscar (o ffmpeg novo assume no primeiro keyframe).
 
 ## Desenvolvimento
@@ -61,6 +63,10 @@ Atalhos de teste em `app/`:
 - `iniciar-espectador-teste.cmd` — segunda janela que consegue assistir a transmissão do próprio PC.
 - `testar-varias-transmissoes.cmd` — simula duas pessoas ao vivo.
 - `helper/cmd/testviewer` — espectador sintético (`-n` espectadores, `-freeze` para simular um travado).
+
+### Gerar o Tela.apk
+
+`node android/build.js` gera `dist/Tela.apk` com a mesma versão do `app/package.json`. Precisa de um JDK 21 e do Android SDK (`build-tools` e `platforms`) em `%USERPROFILE%\android-build`, e da chave de assinatura em `%USERPROFILE%\.tela-chave` (fora do repositório). O arquivo vai na mesma release do `Tela.exe`: é de lá que o celular se atualiza, e ele só aceita um APK assinado com a mesma chave.
 
 ### Gerar o Tela.exe
 
