@@ -17,6 +17,7 @@ contextBridge.exposeInMainWorld('tela', {
   firewallSetup: () => ipcRenderer.invoke('firewall:setup'),
   startBroadcast: (opts) => ipcRenderer.invoke('broadcast:start', opts),
   stopBroadcast: () => ipcRenderer.invoke('broadcast:stop'),
+  setPointing: (on) => ipcRenderer.invoke('broadcast:pointing', on),
   setLiveQuality: (q) => ipcRenderer.invoke('broadcast:quality', q),
   hotkeyStatus: () => ipcRenderer.invoke('hotkeys:status'),
   pauseHotkeys: (paused) => ipcRenderer.invoke('hotkeys:pause', paused),

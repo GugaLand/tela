@@ -446,6 +446,7 @@ function startBroadcast(opts, restart = false) {
   if (!restart || !liveId) liveId = require('crypto').randomBytes(6).toString('hex');
   const args = ['serve', '-stdin', '-ffmpeg', ffmpegPath(), '-id', liveId, '-name', config.name, '-title', opts.title,
     '-res', String(opts.res ?? 1080), '-fps', String(opts.fps ?? 60),
+    `-point=${config.allowPoint !== false}`,
     // O próprio Tela (e o som de quem você está assistindo) nunca vai no áudio.
     '-parent-pid', String(process.pid),
     '-audio-exclude', (config.audioExclude || []).join(',')];
@@ -462,7 +463,8 @@ function startBroadcast(opts, restart = false) {
     if (child !== broadcast) return;
     // ips/port/id: para o app mostrar a prévia da própria transmissão.
     if (ev.event === 'ready') broadcastInfo = { ...broadcastInfo, starting: false, live: true, hardware: ev.hardware, ips: ev.ips, port: ev.port, id: liveId };
-    else if (ev.event === 'viewers') broadcastInfo = { ...broadcastInfo, viewers: ev.count, viewerNames: ev.names || [] };
+    else if (ev.event === 'viewers') broadcastInfo = { ...broadcastInfo, viewers: ev.count, viewerNames: ev.names || [], viewerLight: ev.light || [] };
+    else if (ev.event === 'point') { showPointer(ev); return; }
     else if (ev.event === 'quality') broadcastInfo = { ...broadcastInfo, reduced: ev.reduced, reason: ev.reason };
     else if (ev.event === 'error') { broadcastInfo = { ...broadcastInfo, error: ev.code }; log('transmissão: erro', ev.code, ev.detail || ''); }
     else return;
@@ -485,6 +487,7 @@ function startBroadcast(opts, restart = false) {
     }
     wantLive = false;
     broadcastInfo = null;
+    closePointers();
     if (error) log(`transmissão: terminou com erro "${error}" (código ${code})`);
     send('broadcast', error ? { ended: true, error } : null);
   });
@@ -493,6 +496,7 @@ function startBroadcast(opts, restart = false) {
 
 function stopBroadcast() {
   wantLive = false;
+  closePointers();
   if (!broadcast) {
     if (broadcastInfo) { broadcastInfo = null; send('broadcast', null); } // estava reiniciando
     return;
@@ -720,7 +724,7 @@ ipcMain.handle('hotkeys:pause', (_e, paused) => {
 ipcMain.handle('broadcast:quality', (_e, q) => {
   const res = Number(q && q.res);
   const fps = Number(q && q.fps);
-  if (!broadcast || ![0, 720, 1080, 1440, 2160].includes(res) || ![15, 30, 60].includes(fps)) return false;
+  if (!broadcast || ![0, 720, 1080, 1440, 2160].includes(res) || ![15, 30, 60, 120].includes(fps)) return false;
   broadcast.stdin.write(JSON.stringify({ cmd: 'quality', res, fps }) + '\n');
   if (liveOpts) liveOpts = { ...liveOpts, res, fps }; // vale também se a transmissão reiniciar sozinha
   config.res = res;
@@ -730,6 +734,13 @@ ipcMain.handle('broadcast:quality', (_e, q) => {
   send('broadcast', broadcastInfo);
   log(`qualidade trocada durante a transmissão: ${res || 'fonte'}p ${fps} fps`);
   return true;
+});
+ipcMain.handle('broadcast:pointing', (_e, on) => {
+  config.allowPoint = !!on;
+  saveConfig();
+  if (broadcast) broadcast.stdin.write(JSON.stringify({ cmd: 'point', on: !!on }) + '\n');
+  if (!on) closePointers();
+  return config;
 });
 ipcMain.handle('sources:list', () => listSources());
 ipcMain.handle('audio:apps', () => listAudioApps());
@@ -771,7 +782,7 @@ ipcMain.handle('logs:report', () => {
   };
   lines = collapse(lines).slice(-3000);
   // Os resumos e erros do registro inteiro vêm primeiro (são o mais útil).
-  const key = lines.filter((l) => /RESUMO|ATENÇÃO|erro|=====|sem parar|segurando o vídeo|ping voltou|descoberta:|busca "ao vivo agora"|celular/.test(l));
+  const key = lines.filter((l) => /RESUMO|ATENÇÃO|erro|=====|sem parar|segurando o vídeo|ping voltou|descoberta:|busca "ao vivo agora"|celular|versão (leve|normal)/.test(l));
   const head = [
     `Relatório do Tela ${app.getVersion()} — ${new Date().toLocaleString('pt-BR')}`,
     `Windows ${os.release()} · ${os.cpus()[0] ? os.cpus()[0].model.trim() : '?'} (${os.cpus().length} núcleos) · ${Math.round(os.totalmem() / 2 ** 30)} GB`,
@@ -817,6 +828,7 @@ function createWindow() {
   win.webContents.once('did-finish-load', () => log(`abertura: did-finish-load em ${Date.now() - t0} ms`));
   win.once('ready-to-show', () => log(`abertura: ready-to-show em ${Date.now() - t0} ms`));
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  win.on('closed', closePointers); // senão as janelinhas escondidas seguram o app aberto
   win.on('enter-full-screen', () => send('fullscreen', true));
   win.on('leave-full-screen', () => send('fullscreen', false));
   // X da janela: continua rodando na bandeja (perto do relógio), como o Discord.
@@ -848,6 +860,46 @@ function createWindow() {
   win.webContents.on('did-create-window', (child, { frameName }) => { if (frameName === 'tela-pip') setupPipWindow(child); });
   if (process.env.TELA_DEVTOOLS) win.webContents.openDevTools({ mode: 'detach' });
   if (!app.isPackaged && process.env.TELA_SHOT) devScreenshots();
+}
+
+// ---------- Apontar na tela ----------
+// Alguém que assiste clicou no vídeo: marca o lugar na tela de quem transmite.
+// Uma janelinha por pessoa, por cima de tudo, que não pega clique nem foco (não
+// tira ninguém do jogo) e não aparece na captura (os outros espectadores recebem
+// o ponto direto do helper, sem o atraso do vídeo).
+const POINTER = { width: 240, height: 130, ms: 2500, max: 6 };
+const pointers = new Map(); // nome -> { win, timer }
+function showPointer({ name, x, y }) {
+  const who = name || 'Alguém';
+  let p = pointers.get(who);
+  if (!p) {
+    if (pointers.size >= POINTER.max) return;
+    const w = new BrowserWindow({
+      width: POINTER.width, height: POINTER.height, show: false, frame: false, transparent: true, hasShadow: false,
+      resizable: false, focusable: false, skipTaskbar: true, title: 'Tela',
+      webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
+    });
+    w.setAlwaysOnTop(true, 'screen-saver');
+    w.setIgnoreMouseEvents(true);
+    w.setContentProtection(true);
+    w.on('closed', () => { if (pointers.get(who) === p) pointers.delete(who); });
+    p = { win: w, ready: w.loadFile(path.join(__dirname, 'renderer', 'apontar.html')), timer: null };
+    pointers.set(who, p);
+    log(`${who} apontou na tela`);
+  }
+  const at = screen.screenToDipPoint({ x, y });
+  p.win.setBounds({ x: Math.round(at.x - POINTER.width / 2), y: Math.round(at.y - POINTER.height / 2), width: POINTER.width, height: POINTER.height });
+  p.ready.then(() => {
+    if (p.win.isDestroyed()) return;
+    p.win.webContents.executeJavaScript(`mark(${JSON.stringify(who)})`).catch(() => {});
+    p.win.showInactive();
+    clearTimeout(p.timer);
+    p.timer = setTimeout(() => { if (!p.win.isDestroyed()) p.win.hide(); }, POINTER.ms);
+  }).catch(() => {});
+}
+function closePointers() {
+  for (const p of pointers.values()) { clearTimeout(p.timer); if (!p.win.isDestroyed()) p.win.destroy(); }
+  pointers.clear();
 }
 
 // ---------- Janela flutuante ----------

@@ -31,11 +31,17 @@ func isMinimized(hwnd uintptr) bool {
 	return r != 0
 }
 
-// windowSize devolve o tamanho visível da janela em pixels físicos.
-func windowSize(hwnd uintptr) (int, int, bool) {
+// windowRect devolve a posição visível da janela na tela, em pixels físicos.
+func windowRect(hwnd uintptr) (rect, bool) {
 	var r rect
 	hr, _, _ := procDwmGetWindowAttribute.Call(hwnd, dwmwaExtendedFrameBounds, uintptr(unsafe.Pointer(&r)), unsafe.Sizeof(r))
-	if hr != 0 {
+	return r, hr == 0
+}
+
+// windowSize devolve o tamanho visível da janela em pixels físicos.
+func windowSize(hwnd uintptr) (int, int, bool) {
+	r, ok := windowRect(hwnd)
+	if !ok {
 		return 0, 0, false
 	}
 	w, h := int(r.Right-r.Left), int(r.Bottom-r.Top)

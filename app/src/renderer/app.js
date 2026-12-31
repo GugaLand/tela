@@ -122,6 +122,7 @@ $$('#seg-res button').forEach((b) => b.addEventListener('click', () => { picker.
 $$('#seg-fps button').forEach((b) => b.addEventListener('click', () => { picker.fps = Number(b.dataset.v); renderSeg(); }));
 
 async function openPicker() {
+  $('#pick-point').checked = state.config.allowPoint !== false;
   picker.selected = null;
   initQuality();
   $('#btn-golive').disabled = true;
@@ -239,6 +240,13 @@ async function goLive() {
   await window.tela.startBroadcast({ kind: s.kind, monitorIndex: s.monitorIndex, hwnd: s.hwnd, title, res: picker.res, fps: picker.fps });
 }
 
+// Apontar na tela: quem transmite escolhe antes de começar ou no meio.
+async function setPointing(on) {
+  state.config = await window.tela.setPointing(on);
+  renderBroadcast();
+}
+$('#pick-point').addEventListener('change', () => setPointing($('#pick-point').checked));
+$('#btn-allow-point').addEventListener('click', () => setPointing(state.config.allowPoint === false));
 $('#btn-go').addEventListener('click', openPicker);
 $('#btn-golive').addEventListener('click', goLive);
 $('#btn-stop').addEventListener('click', () => window.tela.stopBroadcast());
@@ -301,9 +309,19 @@ function renderBroadcast() {
     : b.viewers === 0 ? 'Ninguém assistindo ainda'
     : (b.viewers === 1 ? '1 pessoa assistindo' : `${b.viewers} pessoas assistindo`) + viewerNamesText(b.viewerNames);
   sub.title = (b.viewerNames || []).map((n) => n || 'alguém com o Tela antigo').join('\n');
+  const canPoint = state.config && state.config.allowPoint !== false;
+  $('#btn-allow-point').textContent = canPoint ? 'Apontar: ligado' : 'Apontar: desligado';
+  $('#btn-allow-point').title = canPoint ? 'Quem assiste pode marcar um lugar na sua tela. Clique para desligar.' : 'Ninguém pode marcar nada na sua tela. Clique para ligar.';
   const warn = $('#my-live-warn');
   warn.hidden = !(b.reduced && QUALITY_WARN[b.reason] && b.viewers > 0);
-  if (!warn.hidden) warn.textContent = QUALITY_WARN[b.reason];
+  if (!warn.hidden) { warn.textContent = QUALITY_WARN[b.reason]; return; }
+  // Só quem está com a internet ruim recebe menos; os outros continuam iguais.
+  const light = b.viewerLight || [];
+  if (!light.length || !b.viewers) return;
+  const who = light.map((n) => n || 'Alguém');
+  warn.hidden = false;
+  warn.textContent = who.length === 1 ? `${who[0]} está com a internet fraca e recebe uma versão mais leve.`
+    : `${who.slice(0, -1).join(', ')} e ${who[who.length - 1]} estão com a internet fraca e recebem uma versão mais leve.`;
 }
 
 const QUALITY_WARN = {
@@ -435,6 +453,7 @@ function buildTile(s) {
   s.status = el('div', 'tile-status active');
   s.status.append(el('div', 'spinner'), el('span', null, 'Conectando…'));
   s.hint = el('div', 'tile-hint'); s.hint.hidden = true;
+  s.lightEl = el('div', 'tile-light', 'Conexão fraca: recebendo uma versão mais leve'); s.lightEl.hidden = true;
 
   const label = el('div', 'tile-label');
   const spk = el('span', 'tile-audio'); spk.innerHTML = SPEAKER; spk.title = 'Som desta transmissão';
@@ -449,12 +468,51 @@ function buildTile(s) {
   s.info.innerHTML = '<div><span>Quadros por segundo</span><b class="i-fps">–</b></div>'
     + '<div><span>Resolução</span><b class="i-res">–</b></div><div><span>Ping</span><b class="i-ping">–</b></div>';
 
-  tile.append(s.video, s.audio, s.status, s.hint, label, s.info);
-  tile.addEventListener('click', () => selectAudio(s));
-  tile.addEventListener('dblclick', toggleFullscreen);
+  tile.append(s.video, s.audio, s.status, s.hint, s.lightEl, label, s.info);
+  tile.addEventListener('click', (e) => { if (pointMode && s.canPoint) pointAt(s, e); else selectAudio(s); });
+  tile.addEventListener('dblclick', () => { if (!pointMode) toggleFullscreen(); });
   s.video.addEventListener('playing', () => setTileStatus(s, ''));
   return tile;
 }
+
+// ---------- Apontar na tela de quem transmite ----------
+let pointMode = false;
+// Onde o vídeo aparece dentro do quadro (sobram faixas pretas nas bordas).
+function videoBox(v) {
+  const w = v.clientWidth, h = v.clientHeight;
+  const k = Math.min(w / (v.videoWidth || w), h / (v.videoHeight || h));
+  const bw = (v.videoWidth || w) * k, bh = (v.videoHeight || h) * k;
+  return { x: (w - bw) / 2, y: (h - bh) / 2, w: bw, h: bh };
+}
+function drawMark(s, name, x, y) {
+  const b = videoBox(s.video);
+  const m = el('div', 'mark');
+  m.append(el('i'), el('b', null, name));
+  m.style.left = `${b.x + x * b.w}px`;
+  m.style.top = `${b.y + y * b.h}px`;
+  m.style.setProperty('--c', markColor(name));
+  s.marks = (s.marks || []).filter((o) => { if (o.name === name) o.m.remove(); return o.name !== name && o.m.isConnected; });
+  s.marks.push({ name, m });
+  s.tile.append(m);
+  setTimeout(() => m.remove(), 2400);
+}
+function pointAt(s, e) {
+  const r = s.video.getBoundingClientRect();
+  const b = videoBox(s.video);
+  const x = (e.clientX - r.left - b.x) / b.w, y = (e.clientY - r.top - b.y) / b.h;
+  if (x < 0 || x > 1 || y < 0 || y > 1 || !s.ws || s.ws.readyState !== WebSocket.OPEN) return;
+  s.ws.send(JSON.stringify({ type: 'point', x, y }));
+  drawMark(s, (state.config && state.config.name) || 'Você', x, y); // na hora, sem esperar ida e volta
+}
+// O botão só aparece se alguém que você assiste deixa apontar.
+function renderPoint() {
+  const can = sessions.some((s) => s.canPoint);
+  if (!can) pointMode = false;
+  $('#btn-point').hidden = !can;
+  $('#btn-point').classList.toggle('on', pointMode);
+  $('#watch').classList.toggle('pointing', pointMode);
+}
+$('#btn-point').addEventListener('click', () => { pointMode = !pointMode; renderPoint(); });
 
 function setTileStatus(s, text, ended) {
   s.status.querySelector('span').textContent = text || '';
@@ -496,6 +554,7 @@ function removeSession(s) {
   s.audio.srcObject = null;
   s.tile.remove();
   sessions.splice(i, 1);
+  renderPoint();
   refreshLive();
   if (audioId === s.entry.id) {
     const next = sessions.find((x) => !x.entry.isSelf);
@@ -610,7 +669,17 @@ function connect(s, ipIndex) {
   ws.onmessage = async (ev) => {
     const msg = JSON.parse(ev.data);
     if (msg.type === 'end') { s.ended = true; refreshLive(); ws.close(); return; } // quem transmitia parou de propósito
+    if (msg.type === 'pointing') { s.canPoint = msg.on === true; renderPoint(); return; }
+    if (msg.type === 'point') { drawMark(s, msg.name || 'Alguém', msg.x, msg.y); return; }
+    if (msg.type === 'lane') {
+      s.lightEl.hidden = !msg.light;
+      window.tela.log(`${s.entry.name}: agora na versão ${msg.light ? 'leve' : 'normal'}`);
+      return;
+    }
     if (msg.type === 'offer') {
+      s.canPoint = msg.pointing === true && !s.entry.isSelf;
+      s.lightEl.hidden = true;
+      renderPoint();
       await pc.setRemoteDescription({ type: 'offer', sdp: msg.sdp });
       const answer = await pc.createAnswer();
       answer.sdp = wantStereo(answer.sdp);
@@ -740,6 +809,7 @@ document.addEventListener('keydown', (e) => {
   const typing = document.activeElement && ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName);
   if (e.key === 'Escape') {
     if (!$('#add-menu').hidden) $('#add-menu').hidden = true;
+    else if (pointMode) { pointMode = false; renderPoint(); }
     else if (document.body.classList.contains('fullscreen')) window.tela.setFullscreen(false);
     else if (isWatching()) stopWatching();
     else $$('.modal-back').forEach((m) => { m.hidden = true; });

@@ -6,8 +6,10 @@ servidores na internet, sem mexer no modem.
 
 - Um único `Tela.exe` para todo mundo: serve para transmitir e para assistir.
 - Transmite a tela inteira ou só um aplicativo, com o som dele (ou de todos os apps, menos os excluídos; o Discord fica sempre de fora).
-- Codifica uma única vez na placa de vídeo (NVIDIA, AMD ou Intel; sem placa, usa um modo leve) e manda o mesmo vídeo para todos.
+- Codifica uma vez na placa de vídeo (NVIDIA, AMD ou Intel; sem placa, usa um modo leve) e manda o mesmo vídeo para todos.
 - Resolução 720p / 1080p / 1440p / 4K / Fonte e 15 / 30 / 60 quadros por segundo; a qualidade se ajusta sozinha se a internet ou o PC não aguentarem.
+- Quem está com a internet ruim recebe uma versão mais leve do vídeo, sem mudar nada para os outros.
+- Quem assiste pode apontar um lugar na tela de quem transmite, se ele deixar.
 - Dá para assistir várias pessoas ao mesmo tempo e escolher de quem ouvir o som.
 
 ## Para quem vai usar
@@ -40,8 +42,10 @@ Os registros (para pedir ajuda) ficam em `%APPDATA%\Tela\logs`.
 └─────────────────────────────────────────────┘
 ```
 
-- **helper/** — Go. Captura com Windows Graphics Capture (`gfxcapture` do ffmpeg), escala e converte cor na GPU, codifica com NVENC/AMF/QSV (testados nessa ordem, com fallback para x264). O H.264 é escrito uma vez num track do Pion compartilhado por todos os espectadores. ICE só nos IPs do ZeroTier, uma porta UDP fixa, sem STUN/TURN/mDNS. O áudio usa WASAPI *process loopback* (COM chamado direto do Go, sem cgo).
+- **helper/** — Go. Captura com Windows Graphics Capture (`gfxcapture` do ffmpeg), escala e converte cor na GPU, codifica com NVENC/AMF/QSV (testados nessa ordem, com fallback para x264). Cada quadro é empacotado uma vez, e os mesmos pacotes vão para todos os espectadores daquela versão do vídeo. ICE só nos IPs do ZeroTier, uma porta UDP fixa, sem STUN/TURN/mDNS. O áudio usa WASAPI *process loopback* (COM chamado direto do Go, sem cgo).
 - **app/** — Electron. Tela inicial, descoberta, seleção de captura com miniaturas, espectador (grade com várias transmissões).
+- **Duas versões do vídeo** (`helper/lanes.go`) — a normal e uma leve (até 40% dos dados), num segundo encoder que só roda quando alguém precisa e só com encoder na placa de vídeo. Se a minoria está com a conexão ruim, ela passa para a leve; se é a maioria, o limite é a internet de quem transmite e a normal baixa pela escada. A troca acontece num keyframe, com a numeração dos pacotes reescrita para cada espectador, então a imagem não para.
+- **Apontar** (`helper/point.go`) — o clique vai pelo WebSocket; o helper converte para a posição na tela e o app mostra uma janelinha que não recebe clique nem foco e não entra na captura.
 - **android/** — app para assistir pelo celular. É uma página (WebView) com um pouco de Java para achar o PC, girar a tela e se atualizar. O celular não entra no ZeroTier: com "Ver no celular" ligado, o helper (`phone.go`) recebe a transmissão do amigo e repassa os mesmos pacotes pela rede de casa, sem converter nada. O celular é ligado ao PC por um código de 6 números.
 - **Ajuste automático** — a saúde de cada espectador vem dos relatórios RTCP (perda e ping); o atraso do encoder indica PC sobrecarregado. Uma "escada" desce bitrate → FPS → resolução e volta aos poucos. Troca de qualidade sem piscar (o ffmpeg novo assume no primeiro keyframe).
 

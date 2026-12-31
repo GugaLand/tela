@@ -80,6 +80,8 @@ type ViewerHealth struct {
 	HaveLSR   bool    // o relatório trouxe referência para medir o ping
 	Jitter    float64 // irregularidade na chegada dos pacotes (segundos)
 	Congested bool
+	Light     bool // está na versão leve (ver lanes.go)
+	v         *viewer
 }
 
 // QualityCtl decide em que degrau ficar, com histerese para não ficar
@@ -103,6 +105,13 @@ type QualityCtl struct {
 func newQualityCtl(ladder []Rung, apply func(Rung, int, string)) *QualityCtl {
 	return &QualityCtl{ladder: ladder, apply: apply, upWait: 20 * time.Second,
 		cleanFrom: time.Now(), fake: parseFake(), started: time.Now()}
+}
+
+// Ladder devolve a escada e o degrau atual.
+func (q *QualityCtl) Ladder() ([]Rung, int) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return q.ladder, q.level
 }
 
 func (q *QualityCtl) Current() (Rung, int, string) {

@@ -227,6 +227,7 @@ func serve(fs *flag.FlagSet, args []string, port *int, ipFlag *string, watchStdi
 		audioExcl  = fs.String("audio-exclude", "discord.exe,discordptb.exe,discordcanary.exe", "executáveis excluídos do áudio (Tela inteira)")
 		parentPID  = fs.Uint("parent-pid", 0, "processo do app Tela (excluído do áudio, com filhos)")
 		audioPID   = fs.Uint("audio-pid", 0, "(testes) captura o áudio só deste processo")
+		pointing   = fs.Bool("point", false, "quem assiste pode apontar na tela")
 		idFlag     = fs.String("id", "", "identificador da transmissão (o app mantém o mesmo ao reiniciar)")
 	)
 	fs.Parse(args)
@@ -303,9 +304,23 @@ func serve(fs *flag.FlagSet, args []string, port *int, ipFlag *string, watchStdi
 		id = randomID()
 	}
 	ladder := buildLadder(src.NativeW, src.NativeH, *res, *fps)
-	ctl := newEncoderCtl(ff, spec, params, b)
-	b.SetVideoBitrate(params.BitrateKbps)
-	b.onKeyframeRequest = ctl.RequestKeyframe
+	ctl := newEncoderCtl(ff, spec, params, b.video, func() int { return b.laneCount(laneMain) }, "")
+	light := newEncoderCtl(ff, spec, params, b.light, func() int { return b.laneCount(laneLight) }, " (leve)")
+	b.onKeyframeRequest = func(l lane, who string) bool {
+		if l == laneLight {
+			return light.RequestKeyframe(who)
+		}
+		return ctl.RequestKeyframe(who)
+	}
+	b.pointing.Store(*pointing)
+	b.onPoint = func(name string, x, y float64) {
+		p := ctl.Params()
+		if r, ok := sourceRect(src); ok {
+			if sx, sy, ok := pointToScreen(x, y, p.Width, p.Height, r); ok {
+				emit("point", map[string]any{"name": name, "x": sx, "y": sy})
+			}
+		}
+	}
 	announce := func() Announcement {
 		p := ctl.Params()
 		return Announcement{ID: id, Name: *name, Title: *title, Port: *port,
@@ -328,6 +343,8 @@ func serve(fs *flag.FlagSet, args []string, port *int, ipFlag *string, watchStdi
 		ctl.onLag = q.EncoderLag
 	}
 	log.Printf("escada de qualidade: %v", ladder)
+	split := &splitter{b: b, qMain: q, light: light, enabled: spec.Hardware,
+		qLight: newQualityCtl(ladder, func(r Rung, _ int, _ string) { light.reconfigure(r) })}
 
 	// Áudio: só do app da janela (modo aplicativo) ou de todos os apps menos os
 	// excluídos (modo tela inteira). O próprio Tela nunca entra.
@@ -362,14 +379,18 @@ func serve(fs *flag.FlagSet, args []string, port *int, ipFlag *string, watchStdi
 	}
 	log.Printf("áudio: modo %s (pid janela %d, excluídos %v)", acfg.Mode, acfg.WindowPID, *audioExcl)
 
+	var changeMu sync.Mutex // um aviso por vez: entrada, saída e troca de versão podem coincidir
 	b.onViewerCount = func(total, public int) {
+		changeMu.Lock()
+		defer changeMu.Unlock()
 		names := b.PublicViewerNames()
 		log.Printf("espectadores: %d (conexões, incluindo a prévia: %d) %q", public, total, names)
-		emit("viewers", map[string]any{"count": public, "names": names})
+		emit("viewers", map[string]any{"count": public, "names": names, "light": b.LightViewerNames()})
 		if public == 0 {
 			q.ViewersLeft()
 		}
-		ctl.setViewers(total)
+		ctl.setViewers(b.laneCount(laneMain))
+		light.setViewers(b.laneCount(laneLight))
 		actl.setViewers(total)
 	}
 
@@ -380,6 +401,7 @@ func serve(fs *flag.FlagSet, args []string, port *int, ipFlag *string, watchStdi
 			Cmd string `json:"cmd"`
 			Res int    `json:"res"`
 			FPS int    `json:"fps"`
+			On  bool   `json:"on"`
 		}
 		line = strings.TrimSpace(strings.TrimPrefix(line, "\ufeff")) // tolera BOM e \r
 		if json.Unmarshal([]byte(line), &c) != nil {
@@ -387,12 +409,18 @@ func serve(fs *flag.FlagSet, args []string, port *int, ipFlag *string, watchStdi
 			return
 		}
 		switch c.Cmd {
+		case "point":
+			b.SetPointing(c.On)
 		case "quality":
 			if c.FPS != 15 && c.FPS != 30 && c.FPS != 60 && c.FPS != 120 {
 				c.FPS = ctl.Params().FPS
 			}
 			nl := buildLadder(src.NativeW, src.NativeH, c.Res, c.FPS)
 			q.SetLadder(nl)
+			if low := lightLadder(nl, 0); low != nil {
+				split.qLight.SetLadder(low)
+				light.reconfigure(low[0])
+			}
 			ctl.reconfigure(nl[0]) // troca sem piscar (o ffmpeg novo assume no 1º keyframe)
 			log.Printf("qualidade escolhida durante a transmissão: %s", nl[0])
 			emitQuality(nl[0], 0, "")
@@ -428,14 +456,14 @@ func serve(fs *flag.FlagSet, args []string, port *int, ipFlag *string, watchStdi
 			case <-ctx.Done():
 				return
 			case <-t.C:
-				if !ctl.Running() {
+				if !ctl.Running() && !light.Running() {
 					continue
 				}
 				hs := b.Health()
-				q.Tick(hs)
+				split.Tick(hs)
 				diagTick++
 				if diagTick%5 == 0 { // a cada 10 s: registro para diagnosticar problemas
-					logDiag(b, ctl, hs)
+					logDiag(b, ctl, light, hs)
 				}
 				if os.Getenv("TELA_DEBUG_HEALTH") != "" {
 					log.Printf("saúde: %+v", hs)
@@ -448,16 +476,17 @@ func serve(fs *flag.FlagSet, args []string, port *int, ipFlag *string, watchStdi
 	b.Goodbye() // avisa quem está assistindo que a transmissão terminou
 	sayBye()    // e tira o cartão da lista "Ao vivo agora" de todo mundo
 	ctl.stop()
+	light.stop()
 	actl.Stop()
 }
 
 var lastDiag struct {
-	frames, bytes int64
-	at            time.Time
+	frames, bytes, light int64
+	at                   time.Time
 }
 
 // logDiag registra o que está saindo e como cada espectador está recebendo.
-func logDiag(b *Broadcaster, ctl *encoderCtl, hs []ViewerHealth) {
+func logDiag(b *Broadcaster, ctl, light *encoderCtl, hs []ViewerHealth) {
 	frames, bytes := b.video.frames.Load(), b.video.bytes.Load()
 	now := time.Now()
 	if !lastDiag.at.IsZero() {
@@ -468,10 +497,17 @@ func logDiag(b *Broadcaster, ctl *encoderCtl, hs []ViewerHealth) {
 			" atraso do encoder até %.2f s, keyframes pedidos %d, encoder reiniciado %d",
 			float64(frames-lastDiag.frames)/secs, float64(bytes-lastDiag.bytes)*8/secs/1000,
 			p.Width, p.Height, p.FPS, p.BitrateKbps, b.video.BacklogMs(), lag, keyReqs, restarts)
+		if light.Running() {
+			line += fmt.Sprintf(" | versão leve %s, enviando %.0f kbps", light.rung(), float64(b.light.bytes.Load()-lastDiag.light)*8/secs/1000)
+		}
 		for _, h := range hs {
-			line += fmt.Sprintf(" | %s: perda %.1f%%, ping %.0f ms, jitter %.0f ms", h.Who, h.Loss*100, h.RTT*1000, h.Jitter*1000)
+			who := h.Who
+			if h.Light {
+				who += " (leve)"
+			}
+			line += fmt.Sprintf(" | %s: perda %.1f%%, ping %.0f ms, jitter %.0f ms", who, h.Loss*100, h.RTT*1000, h.Jitter*1000)
 		}
 		log.Print(line)
 	}
-	lastDiag.frames, lastDiag.bytes, lastDiag.at = frames, bytes, now
+	lastDiag.frames, lastDiag.bytes, lastDiag.light, lastDiag.at = frames, bytes, b.light.bytes.Load(), now
 }

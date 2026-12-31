@@ -18,7 +18,9 @@ import (
 type encoderCtl struct {
 	ffmpeg string
 	spec   *encoderSpec
-	b      *Broadcaster
+	video  *pacedVideo // por onde os quadros saem
+	count  func() int  // quantos assistem esta versão
+	tag    string      // "" ou " (leve)", para o registro
 	onLag  func(float64)
 
 	mu        sync.Mutex
@@ -46,14 +48,20 @@ func (c *encoderCtl) takeDiag() (lag float64, keyReqs, restarts int) {
 	return
 }
 
-func newEncoderCtl(ffmpeg string, spec *encoderSpec, p VideoParams, b *Broadcaster) *encoderCtl {
-	return &encoderCtl{ffmpeg: ffmpeg, spec: spec, params: p, b: b, cancels: map[int]context.CancelFunc{}}
+func newEncoderCtl(ffmpeg string, spec *encoderSpec, p VideoParams, video *pacedVideo, count func() int, tag string) *encoderCtl {
+	video.SetBitrate(p.BitrateKbps)
+	return &encoderCtl{ffmpeg: ffmpeg, spec: spec, params: p, video: video, count: count, tag: tag, cancels: map[int]context.CancelFunc{}}
 }
 
 func (c *encoderCtl) Params() VideoParams {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.params
+}
+
+func (c *encoderCtl) rung() Rung {
+	p := c.Params()
+	return Rung{p.Width, p.Height, p.FPS, p.BitrateKbps}
 }
 
 func (c *encoderCtl) Running() bool {
@@ -73,15 +81,20 @@ func (c *encoderCtl) setViewers(n int) {
 		if !c.running {
 			c.running = true
 			c.launchLocked()
-			log.Printf("encoder ligado")
+			log.Printf("encoder ligado%s", c.tag)
 		}
 		return
 	}
 	if c.running && c.stopTimer == nil {
 		c.stopTimer = time.AfterFunc(5*time.Second, func() {
-			if c.b.ViewerCount() == 0 {
+			if c.count() == 0 {
 				c.stop()
+				return
 			}
+			// Alguém entrou nesse meio-tempo: libera o próximo desligamento.
+			c.mu.Lock()
+			c.stopTimer = nil
+			c.mu.Unlock()
 		})
 	}
 }
@@ -91,7 +104,7 @@ func (c *encoderCtl) reconfigure(r Rung) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.params.Width, c.params.Height, c.params.FPS, c.params.BitrateKbps = r.Width, r.Height, r.FPS, r.Kbps
-	c.b.SetVideoBitrate(r.Kbps)
+	c.video.SetBitrate(r.Kbps)
 	if !c.running {
 		return
 	}
@@ -123,7 +136,7 @@ func (c *encoderCtl) RequestKeyframe(who string) bool {
 	}
 	c.lastForced = now
 	c.diagKeyReqs++
-	log.Printf("keyframe pedido por %s: ligando encoder novo", who)
+	log.Printf("keyframe pedido por %s: ligando encoder novo%s", who, c.tag)
 	c.launchLocked()
 	return true
 }
@@ -151,8 +164,8 @@ func (c *encoderCtl) loop(ctx context.Context, g int, p VideoParams) {
 					first = false
 					// O tamanho do primeiro quadro (keyframe) mostra se quem entra vê
 					// imagem nítida ou borrada: em 1440p, abaixo de ~100 KB fica borrado.
-					log.Printf("ffmpeg #%d (%dx%d@%d %dkbps): primeiro quadro em %v, %d KB",
-						g, p.Width, p.Height, p.FPS, p.BitrateKbps, time.Since(t0).Round(time.Millisecond), (len(au)+512)/1024)
+					log.Printf("ffmpeg #%d%s (%dx%d@%d %dkbps): primeiro quadro em %v, %d KB",
+						g, c.tag, p.Width, p.Height, p.FPS, p.BitrateKbps, time.Since(t0).Round(time.Millisecond), (len(au)+512)/1024)
 				}
 				c.onAU(g, au, p.FPS)
 			}, func(lag float64) {
@@ -178,7 +191,7 @@ func (c *encoderCtl) loop(ctx context.Context, g int, p VideoParams) {
 		c.mu.Lock()
 		c.diagRest++
 		c.mu.Unlock()
-		log.Printf("encoder parou (%v); reiniciando", err)
+		log.Printf("encoder%s parou (%v); reiniciando", c.tag, err)
 		emit("encoder_restart", map[string]any{"detail": fmt.Sprint(err)})
 		select {
 		case <-ctx.Done():
@@ -217,7 +230,7 @@ func (c *encoderCtl) onAU(g int, au []byte, fps int) {
 		c.lastIDR = now
 	}
 	c.mu.Unlock()
-	c.b.WriteVideo(au, dur)
+	c.video.Write(au, dur)
 }
 
 func (c *encoderCtl) stop() {
@@ -233,6 +246,6 @@ func (c *encoderCtl) stop() {
 	}
 	if c.running {
 		c.running = false
-		log.Printf("encoder desligado")
+		log.Printf("encoder desligado%s", c.tag)
 	}
 }

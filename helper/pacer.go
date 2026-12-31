@@ -7,21 +7,20 @@ import (
 
 	"github.com/pion/rtp"
 	"github.com/pion/rtp/codecs"
-	"github.com/pion/webrtc/v4"
 )
 
 // pacedVideo empacota cada quadro H.264 em pacotes RTP e os envia de forma
 // cadenciada (no máximo ~2,5x o bitrate), em vez de despejar um keyframe
 // inteiro de uma vez. Rajadas grandes enchem a fila do roteador de quem
 // transmite e fazem quadros se perderem ou atrasarem do outro lado.
-// O mesmo pacote vai para todos os espectadores (TrackLocalStaticRTP).
+// Cada pacote sai uma vez em out, que o entrega a quem assiste esta versão.
 type pacedVideo struct {
-	track *webrtc.TrackLocalStaticRTP
+	out func(pkt *rtp.Packet, keyStart bool)
 
 	mu         sync.Mutex
 	packetizer rtp.Packetizer
 
-	queue chan *rtp.Packet
+	queue chan pacedPacket
 	rate  atomic.Int64 // bytes por segundo
 
 	// estatísticas para o registro de diagnóstico
@@ -29,17 +28,24 @@ type pacedVideo struct {
 	backlog       atomic.Int64 // bytes esperando na fila
 }
 
+// pacedPacket: keyStart marca o primeiro pacote de um keyframe (é onde um
+// espectador pode trocar de versão, ver lanes.go).
+type pacedPacket struct {
+	*rtp.Packet
+	keyStart bool
+}
+
 const (
 	videoMTU   = 1200
 	pacerBurst = 16 * 1024 // até 16 KB saem sem esperar
 )
 
-func newPacedVideo(track *webrtc.TrackLocalStaticRTP) *pacedVideo {
+func newPacedVideo(out func(pkt *rtp.Packet, keyStart bool)) *pacedVideo {
 	p := &pacedVideo{
-		track: track,
+		out: out,
 		// SSRC e payload type são reescritos por espectador pelo Pion.
 		packetizer: rtp.NewPacketizer(videoMTU, 0, 0, &codecs.H264Payloader{}, rtp.NewRandomSequencer(), 90000),
-		queue:      make(chan *rtp.Packet, 8192),
+		queue:      make(chan pacedPacket, 8192),
 	}
 	p.SetBitrate(8000)
 	go func() {
@@ -76,9 +82,10 @@ func (p *pacedVideo) Write(au []byte, dur time.Duration) {
 	for _, pkt := range pkts {
 		p.bytes.Add(int64(len(pkt.Payload)))
 	}
-	for _, pkt := range pkts {
+	key := hasIDR(au)
+	for i, pkt := range pkts {
 		p.backlog.Add(int64(pkt.MarshalSize()))
-		p.queue <- pkt
+		p.queue <- pacedPacket{pkt, key && i == 0}
 	}
 }
 
@@ -102,7 +109,7 @@ func (p *pacedVideo) run() {
 		}
 		tokens -= size
 		p.backlog.Add(-int64(size))
-		_ = p.track.WriteRTP(pkt)
+		p.out(pkt.Packet, pkt.keyStart)
 	}
 }
 

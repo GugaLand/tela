@@ -5,6 +5,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; connect-src ws: http:; media-src 'self' blob: mediastream:; style-src 'self'; script-src 'self'">
 <title>Tela</title>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="apontar.css">
 <link rel="stylesheet" href="theme.css" id="theme-css">
 </head>
 <body>
@@ -889,6 +890,7 @@
         <div class="my-live-sub" id="my-live-sub"></div>
         <div class="my-live-warn" id="my-live-warn" hidden></div>
       </div>
+      <button id="btn-allow-point" class="btn ghost"></button>
       <button id="btn-live-quality" class="btn ghost" title="Mudar resolução e quadros por segundo sem parar">Qualidade</button>
       <button id="btn-stop" class="btn danger">Parar transmissão</button>
     </div>
@@ -925,6 +927,10 @@
     <button id="btn-info" class="text-btn" title="Mostrar informações da transmissão">
       <svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 15h-2v-6h2zm0-8h-2V7h2z"/></svg>
       Informações
+    </button>
+    <button id="btn-point" class="text-btn" hidden title="Clique no vídeo para mostrar um lugar na tela da pessoa">
+      <svg viewBox="0 0 24 24"><path d="M11 2h2v3.1a7 7 0 0 1 5.9 5.9H22v2h-3.1a7 7 0 0 1-5.9 5.9V22h-2v-3.1A7 7 0 0 1 5.1 13H2v-2h3.1A7 7 0 0 1 11 5.1zm1 5a5 5 0 1 0 0 10 5 5 0 0 0 0-10zm0 3a2 2 0 1 1 0 4 2 2 0 0 1 0-4z"/></svg>
+      Apontar
     </button>
     <div class="spacer"></div>
     <div class="volume">
@@ -963,6 +969,10 @@
       <div id="audio-list" class="audio-list"></div>
       <div class="audio-note">O Discord fica sempre de fora, para seus amigos não ouvirem a própria voz.</div>
     </div>
+    <label class="check-row point-row">
+      <input type="checkbox" id="pick-point">
+      <span>Deixar apontarem na minha tela <span class="muted">· quem assiste clica no vídeo, e aparece uma marquinha com o nome dele</span></span>
+    </label>
     <div class="modal-foot">
       <div class="quality-pick">
         <div class="qp-group">
@@ -1182,6 +1192,7 @@
 </div>
 
 <script src="custom-theme.js"></script>
+<script src="apontar.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

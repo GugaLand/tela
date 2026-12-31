@@ -15,7 +15,7 @@ import (
 func TestPacerTimestampsFollowClock(t *testing.T) {
 	p := &pacedVideo{
 		packetizer: rtp.NewPacketizer(videoMTU, 0, 0, &codecs.H264Payloader{}, rtp.NewRandomSequencer(), 90000),
-		queue:      make(chan *rtp.Packet, 1<<16),
+		queue:      make(chan pacedPacket, 1<<16),
 	}
 	au := []byte{0, 0, 0, 1, 0x65, 1, 2, 3}
 

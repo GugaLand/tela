@@ -20,6 +20,7 @@ import (
 	"github.com/pion/ice/v4"
 	"github.com/pion/interceptor"
 	"github.com/pion/rtcp"
+	"github.com/pion/rtp"
 	"github.com/pion/webrtc/v4"
 	"github.com/pion/webrtc/v4/pkg/media"
 )
@@ -27,24 +28,27 @@ import (
 //go:embed viewer.html
 var viewerHTML []byte
 
-// Broadcaster mantém UM track de vídeo compartilhado: cada quadro codificado é
-// escrito uma única vez e o Pion empacota/envia para todos os espectadores.
+// Broadcaster empacota cada quadro codificado uma única vez e entrega os mesmos
+// pacotes a todos que assistem aquela versão do vídeo (ver lanes.go).
 type Broadcaster struct {
 	api        *webrtc.API
-	videoTrack *webrtc.TrackLocalStaticRTP
-	video      *pacedVideo
+	video      *pacedVideo // versão normal
+	light      *pacedVideo // versão leve
+	feed       atomic.Pointer[[]*viewer] // cópia de viewers para o envio, sem trava
 	audioTrack *webrtc.TrackLocalStaticSample // nil = sem áudio
 
 	mu      sync.Mutex
 	viewers map[*viewer]struct{}
 
-	// Chamado quando o número de espectadores muda (liga/desliga o encoder).
-	// Chamado quando entra/sai alguém. total inclui a prévia de quem transmite
+	// Chamado quando entra/sai alguém ou alguém troca de versão. total inclui a prévia de quem transmite
 	// (liga o encoder); public é só quem está assistindo de verdade.
 	onViewerCount func(total, public int)
 	// Chamado quando um espectador de verdade pede keyframe (perdeu a imagem).
 	// Devolve true se ligou mesmo um encoder novo.
-	onKeyframeRequest func(who string) bool
+	onKeyframeRequest func(l lane, who string) bool
+
+	pointing atomic.Bool // quem assiste pode apontar (ver point.go)
+	onPoint  func(name string, x, y float64)
 
 	pliCount atomic.Int64
 	info     func() any
@@ -64,6 +68,14 @@ type viewer struct {
 	ws                                  *websocket.Conn
 	wsMu                                sync.Mutex
 	addr                                string
+	track                               *webrtc.TrackLocalStaticRTP
+	laneMu                              sync.Mutex
+	lane                                laneState
+	// só o splitter usa (uma goroutine)
+	badTicks int
+	goodFrom time.Time
+	upWait   time.Duration
+	pointAt  time.Time // só o handleWS dele usa
 	// pedidos de keyframe deste espectador (ver allowKeyframe/keyframeRestarted)
 	kfMu        sync.Mutex
 	kfRestarts  []time.Time // reinícios do encoder causados por ele
@@ -206,13 +218,10 @@ func newBroadcaster(zt []ZTAddr, icePort int) (*Broadcaster, error) {
 	if err != nil {
 		return nil, err
 	}
-	track, err := webrtc.NewTrackLocalStaticRTP(
-		webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypeH264, ClockRate: 90000, SDPFmtpLine: h264Fmtp},
-		"video", "tela-video")
-	if err != nil {
-		return nil, err
-	}
-	return &Broadcaster{api: api, videoTrack: track, video: newPacedVideo(track), viewers: map[*viewer]struct{}{}}, nil
+	b := &Broadcaster{api: api, viewers: map[*viewer]struct{}{}}
+	b.video = newPacedVideo(func(p *rtp.Packet, key bool) { b.fanout(laneMain, p, key) })
+	b.light = newPacedVideo(func(p *rtp.Packet, key bool) { b.fanout(laneLight, p, key) })
+	return b, nil
 }
 
 // EnableAudio cria a trilha Opus. Ela fica num "stream" separado do vídeo de
@@ -238,12 +247,6 @@ func (b *Broadcaster) WriteAudio(packet []byte) {
 	}
 }
 
-func (b *Broadcaster) WriteVideo(au []byte, dur time.Duration) {
-	b.video.Write(au, dur)
-}
-
-func (b *Broadcaster) SetVideoBitrate(kbps int) { b.video.SetBitrate(kbps) }
-
 // Health devolve a saúde de cada espectador conectado, calculada a partir dos
 // relatórios RTCP (Receiver Report) que o navegador dele manda.
 func (b *Broadcaster) Health() []ViewerHealth {
@@ -258,16 +261,21 @@ func (b *Broadcaster) Health() []ViewerHealth {
 		if v.preview || v.pc.ConnectionState() != webrtc.PeerConnectionStateConnected {
 			continue
 		}
+		ln := v.laneNow().cur
 		v.healthMu.Lock()
 		if !v.lastRR.IsZero() && time.Since(v.lastRR) < 6*time.Second {
 			v.evaluateLocked()
 			v.health.Who = v.addr
-			out = append(out, v.health)
+			h := v.health
+			h.v, h.Light = v, ln == laneLight
+			h.Congested = h.Congested || fakeWeak(v.name, ln)
+			out = append(out, h)
 		} else if !v.lastRR.IsZero() {
 			// Parou de mandar relatórios: a rede dele está muito ruim.
 			h := v.health
 			h.Who = v.addr
 			h.Congested = true
+			h.v, h.Light = v, ln == laneLight
 			out = append(out, h)
 		}
 		v.healthMu.Unlock()
@@ -319,6 +327,20 @@ func (b *Broadcaster) PublicViewerNames() []string {
 	for i, v := range vs {
 		names[i] = v.name
 	}
+	return names
+}
+
+// LightViewerNames: quem está recebendo a versão leve agora.
+func (b *Broadcaster) LightViewerNames() []string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	names := []string{}
+	for v := range b.viewers {
+		if !v.preview && v.laneNow().cur == laneLight {
+			names = append(names, v.name)
+		}
+	}
+	sort.Strings(names)
 	return names
 }
 
@@ -382,7 +404,14 @@ func (b *Broadcaster) handleWS(w http.ResponseWriter, r *http.Request) {
 		name:    cleanViewerName(r.URL.Query().Get("name"))}
 	defer b.removeViewer(v)
 
-	tr, err := pc.AddTransceiverFromTrack(b.videoTrack, webrtc.RTPTransceiverInit{Direction: webrtc.RTPTransceiverDirectionSendonly})
+	v.track, err = webrtc.NewTrackLocalStaticRTP(
+		webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypeH264, ClockRate: 90000, SDPFmtpLine: h264Fmtp},
+		"video", "tela-video")
+	if err != nil {
+		log.Printf("trilha de vídeo: %v", err)
+		return
+	}
+	tr, err := pc.AddTransceiverFromTrack(v.track, webrtc.RTPTransceiverInit{Direction: webrtc.RTPTransceiverDirectionSendonly})
 	if err != nil {
 		log.Printf("addtrack: %v", err)
 		return
@@ -423,7 +452,8 @@ func (b *Broadcaster) handleWS(w http.ResponseWriter, r *http.Request) {
 	case <-time.After(3 * time.Second):
 	}
 	b.addViewer(v)
-	if err := v.send(map[string]any{"type": "offer", "sdp": pc.LocalDescription().SDP, "info": b.infoSnapshot()}); err != nil {
+	if err := v.send(map[string]any{"type": "offer", "sdp": pc.LocalDescription().SDP, "info": b.infoSnapshot(),
+		"pointing": b.pointing.Load()}); err != nil {
 		return
 	}
 
@@ -432,6 +462,8 @@ func (b *Broadcaster) handleWS(w http.ResponseWriter, r *http.Request) {
 			Type      string                   `json:"type"`
 			SDP       string                   `json:"sdp"`
 			Candidate *webrtc.ICECandidateInit `json:"candidate"`
+			X         float64                  `json:"x"`
+			Y         float64                  `json:"y"`
 		}
 		// Sem prazo de leitura: quem detecta queda é o próprio WebRTC
 		// (estado "failed" fecha o WebSocket).
@@ -456,6 +488,8 @@ func (b *Broadcaster) handleWS(w http.ResponseWriter, r *http.Request) {
 			if msg.Candidate != nil {
 				_ = pc.AddICECandidate(*msg.Candidate)
 			}
+		case "point":
+			b.point(v, msg.X, msg.Y, time.Now())
 		case "ping":
 			_ = v.send(map[string]any{"type": "pong", "info": b.infoSnapshot()})
 		}
@@ -487,7 +521,7 @@ func (b *Broadcaster) readRTCP(v *viewer, s *webrtc.RTPSender) {
 				// um engasgo no PC dele não deve forçar um quadro pesado para todos.
 				b.pliCount.Add(1)
 				if !v.preview && b.onKeyframeRequest != nil && v.allowKeyframe(time.Now()) {
-					if b.onKeyframeRequest(fmt.Sprintf("espectador %d (%s)", v.id, v.addr)) {
+					if b.onKeyframeRequest(v.laneNow().cur, fmt.Sprintf("espectador %d (%s)", v.id, v.addr)) {
 						v.keyframeRestarted(time.Now())
 					}
 				}
@@ -587,6 +621,22 @@ func ntpCompact(t time.Time) uint32 {
 func (b *Broadcaster) addViewer(v *viewer) {
 	b.mu.Lock()
 	b.viewers[v] = struct{}{}
+	b.refeedLocked()
+	b.mu.Unlock()
+	b.changed()
+}
+
+func (b *Broadcaster) refeedLocked() {
+	vs := make([]*viewer, 0, len(b.viewers))
+	for v := range b.viewers {
+		vs = append(vs, v)
+	}
+	b.feed.Store(&vs)
+}
+
+// changed avisa que mudou quem assiste, ou quem está em qual versão.
+func (b *Broadcaster) changed() {
+	b.mu.Lock()
 	total, public := len(b.viewers), b.publicLocked()
 	b.mu.Unlock()
 	if b.onViewerCount != nil {
@@ -599,10 +649,10 @@ func (b *Broadcaster) removeViewer(v *viewer) {
 	b.mu.Lock()
 	_, ok := b.viewers[v]
 	delete(b.viewers, v)
-	total, public := len(b.viewers), b.publicLocked()
+	b.refeedLocked()
 	b.mu.Unlock()
-	if ok && b.onViewerCount != nil {
-		b.onViewerCount(total, public)
+	if ok {
+		b.changed()
 	}
 }
 
