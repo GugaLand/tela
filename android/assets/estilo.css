@@ -65,3 +65,14 @@ h3 { font-size: 15px; margin: 24px 0 10px; color: var(--brand); }
 .pip #status { font-size: 12px; gap: 6px; padding: 4px; } .pip #status .spin { width: 20px; height: 20px; border-width: 3px; }
 .field { display: block; margin-bottom: 6px; }
 select { width: 100%; background: var(--field); color: var(--text); border: 1px solid var(--line); border-radius: 12px; padding: 13px 12px; font: 16px system-ui; margin-bottom: 12px; color-scheme: dark; }
+
+/* Apontar na tela do amigo (a marquinha é igual à do PC: app/src/renderer/apontar.css). */
+#light { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); padding: 5px 12px; border-radius: 99px; background: #000b; color: #f0c674; font-size: 13px; white-space: nowrap; pointer-events: none; }
+#pointing { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; padding: 6px 6px 6px 16px; border-radius: 16px; background: #000c; font-size: 14px; white-space: nowrap; z-index: 6; }
+.pip #pointing, .pip #light { display: none; }
+.mark { position: absolute; width: 0; height: 0; pointer-events: none; z-index: 5; animation: mark-out 2.4s ease-in forwards; --c: #ff2e88; }
+.mark i { position: absolute; left: -17px; top: -17px; width: 34px; height: 34px; border-radius: 50%; border: 4px solid var(--c); box-shadow: 0 0 0 2px rgba(0,0,0,.55), inset 0 0 0 2px rgba(0,0,0,.35); animation: mark-in .8s ease-out 2; }
+.mark i::after { content: ''; position: absolute; inset: 9px; border-radius: 50%; background: var(--c); }
+.mark b { position: absolute; top: 23px; left: 0; transform: translateX(-50%); max-width: 210px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 2px 9px; border-radius: 9px; background: rgba(0,0,0,.8); color: #fff; font: 600 14px system-ui, Roboto; }
+@keyframes mark-in { from { transform: scale(1.7); opacity: .2; } 60% { transform: scale(1); opacity: 1; } }
+@keyframes mark-out { 0%, 80% { opacity: 1; } to { opacity: 0; } }

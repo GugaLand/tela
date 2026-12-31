@@ -9,7 +9,7 @@ servidores na internet, sem mexer no modem.
 - Codifica uma vez na placa de vídeo (NVIDIA, AMD ou Intel; sem placa, usa um modo leve) e manda o mesmo vídeo para todos.
 - Resolução 720p / 1080p / 1440p / 4K / Fonte e 15 / 30 / 60 quadros por segundo; a qualidade se ajusta sozinha se a internet ou o PC não aguentarem.
 - Quem está com a internet ruim recebe uma versão mais leve do vídeo, sem mudar nada para os outros.
-- Quem assiste pode apontar um lugar na tela de quem transmite, se ele deixar.
+- Quem assiste pode apontar um lugar na tela de quem transmite, se ele deixar (pelo PC ou pelo celular).
 - Dá para assistir várias pessoas ao mesmo tempo e escolher de quem ouvir o som.
 
 ## Para quem vai usar

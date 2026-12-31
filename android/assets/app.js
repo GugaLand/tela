@@ -191,6 +191,10 @@ function leave() {
   clearTimeout(s.timer);
   drop(s);
   s = null;
+  canPoint = false;
+  renderPoint();
+  $('#light').hidden = true;
+  document.querySelectorAll('.mark').forEach((m) => m.remove());
   video.srcObject = audio.srcObject = null;
   native.keepAwake(false);
   native.pipReady(false, 0, 0);
@@ -236,7 +240,13 @@ async function connect(x) {
     const m = JSON.parse(ev.data);
     if (m.type === 'end') ended(x);
     else if (m.type === 'net') hold(x, m.rtt);
+    else if (m.type === 'pointing') { canPoint = m.on === true; renderPoint(); }
+    else if (m.type === 'point') drawMark(m.name || 'Alguém', m.x, m.y);
+    else if (m.type === 'lane') setLight(x, m.light);
     else if (m.type === 'offer') {
+      canPoint = m.pointing === true;
+      renderPoint();
+      setLight(x, m.light === true);
       try {
         await rtc.setRemoteDescription({ type: 'offer', sdp: m.sdp });
         const a = await rtc.createAnswer();
@@ -247,6 +257,10 @@ async function connect(x) {
     }
   };
   ws.send(JSON.stringify({ type: 'watch', id: x.entry.id }));
+}
+function setLight(x, on) {
+  if (on !== !$('#light').hidden) log(`${x.entry.name}: versão ${on ? 'leve' : 'normal'}`);
+  $('#light').hidden = !on;
 }
 // Ping alto entre o PC e o amigo: segura um pouco o vídeo e o som para dar
 // tempo de reenviar o que se perdeu (mesma regra do Tela do PC).
@@ -293,6 +307,55 @@ setInterval(async () => {
     + `, ping do Wi-Fi ${wifi ?? '?'} ms, ping PC-amigo ${x.rtt ?? '?'} ms, ${v.decoderImplementation || '?'}${inPip ? ', janela flutuante' : ''}`);
 }, 10000);
 
+// ---------- apontar na tela do amigo ----------
+let canPoint = false, pointMode = false;
+function renderPoint() {
+  if (!s || !canPoint) pointMode = false;
+  $('#btn-point').hidden = !canPoint;
+  $('#pointing').hidden = !pointMode;
+  $('#ctl').hidden = pointMode; // os botões não cobrem o vídeo enquanto aponta
+}
+$('#btn-point').onclick = () => { pointMode = true; renderPoint(); };
+$('#btn-point-off').onclick = () => { pointMode = false; renderPoint(); showCtl(); };
+// Mesma cor para a mesma pessoa em todo lugar (igual ao apontar.js do PC).
+const MARK_COLORS = ['#ff2e88', '#2de2e6', '#ffd23f', '#8fe36b', '#ff6a2b', '#b388ff'];
+function markColor(name) {
+  let h = 0;
+  for (const c of name) h = (h * 31 + c.codePointAt(0)) >>> 0;
+  return MARK_COLORS[h % MARK_COLORS.length];
+}
+// Onde o vídeo aparece na tela (sobram faixas pretas nas bordas).
+function videoBox() {
+  const w = video.clientWidth, h = video.clientHeight;
+  const k = Math.min(w / (video.videoWidth || w), h / (video.videoHeight || h));
+  const bw = (video.videoWidth || w) * k, bh = (video.videoHeight || h) * k;
+  return { x: (w - bw) / 2, y: (h - bh) / 2, w: bw, h: bh };
+}
+let marks = [];
+function drawMark(name, x, y) {
+  if (!s) return;
+  const b = videoBox();
+  const m = document.createElement('div');
+  m.className = 'mark';
+  m.innerHTML = '<i></i><b></b>';
+  m.lastChild.textContent = name;
+  m.style.left = `${b.x + x * b.w}px`;
+  m.style.top = `${b.y + y * b.h}px`;
+  m.style.setProperty('--c', markColor(name));
+  marks = marks.filter((o) => { if (o.name === name) o.m.remove(); return o.m.isConnected; });
+  marks.push({ name, m });
+  $('#watch').append(m);
+  setTimeout(() => m.remove(), 2400);
+}
+video.addEventListener('click', (e) => {
+  if (!pointMode || !s || !s.ws || s.ws.readyState !== WebSocket.OPEN) return;
+  const r = video.getBoundingClientRect(), b = videoBox();
+  const x = (e.clientX - r.left - b.x) / b.w, y = (e.clientY - r.top - b.y) / b.h;
+  if (x < 0 || x > 1 || y < 0 || y > 1) return;
+  s.ws.send(JSON.stringify({ type: 'point', x, y }));
+  drawMark(`${pc.name} (celular)`, x, y);
+});
+
 // ---------- janela flutuante ----------
 let inPip = false;
 const canPip = native.hasPip();
@@ -323,6 +386,7 @@ setMuted(load('muted', false));
 
 // ---------- avisos do app ----------
 window.goBack = () => {
+  if (pointMode) { $('#btn-point-off').click(); return true; }
   if (s) { leave(); return true; }
   if (screen === 'set') { closeSet(); return true; }
   if (screen === 'code') { $('#btn-code-back').click(); return true; }
@@ -344,6 +408,7 @@ window.fromApp = (type, d) => {
   } else if (type === 'pip-on' || type === 'pip-off') {
     inPip = type === 'pip-on';
     document.body.classList.toggle('pip', inPip);
+    if (inPip) { pointMode = false; renderPoint(); }
     if (!inPip && s) showCtl();
   } else if (type === 'pip-closed') leave();
   else if (type === 'pip-denied') {

@@ -39,7 +39,9 @@ import (
 //	celular -> PC: {type:"hello",key} ou {type:"pair",code,device}
 //	PC -> celular: {type:"ok",key,pc} ou {type:"denied"}; depois {type:"live",list}
 //	celular -> PC: {type:"watch",id} (numa conexão só para isso)
-//	PC -> celular: {type:"offer",sdp}, {type:"net",rtt}, {type:"end"}
+//	PC -> celular: {type:"offer",sdp,pointing,light}, {type:"net",rtt}, {type:"end"}
+//	apontar (ver point.go): {type:"point",x,y} do celular vai para o amigo;
+//	{type:"point"|"pointing"|"lane"} do amigo vão para o celular como chegam
 const (
 	phonePort      = 47810 // TCP: conversa | UDP: vídeo e som
 	phoneDiscovery = 47811 // UDP: "cadê o Tela?"
@@ -304,12 +306,14 @@ func (h *phoneHub) renewCode() {
 }
 
 type phoneMsg struct {
-	Type   string `json:"type"`
-	Key    string `json:"key"`
-	Code   string `json:"code"`
-	Device string `json:"device"`
-	ID     string `json:"id"`
-	SDP    string `json:"sdp"`
+	Type   string  `json:"type"`
+	Key    string  `json:"key"`
+	Code   string  `json:"code"`
+	Device string  `json:"device"`
+	ID     string  `json:"id"`
+	SDP    string  `json:"sdp"`
+	X      float64 `json:"x"`
+	Y      float64 `json:"y"`
 }
 
 func (h *phoneHub) handle(w http.ResponseWriter, r *http.Request) {
@@ -474,7 +478,11 @@ func (h *phoneHub) watch(c *phoneClient, id string) {
 	case <-gather:
 	case <-time.After(3 * time.Second):
 	}
-	if c.send(map[string]any{"type": "offer", "sdp": pc.LocalDescription().SDP}) != nil {
+	// Entra na lista antes de mandar a oferta: um aviso que chegar nesse meio
+	// tempo repete o que a oferta já diz, mas não se perde.
+	rl.add(c)
+	defer rl.remove(c)
+	if c.send(map[string]any{"type": "offer", "sdp": pc.LocalDescription().SDP, "pointing": rl.pointing.Load(), "light": rl.light.Load()}) != nil {
 		return
 	}
 
@@ -507,6 +515,12 @@ func (h *phoneHub) watch(c *phoneClient, id string) {
 		if c.ws.ReadJSON(&m) != nil {
 			return
 		}
+		if m.Type == "point" && rl.pointing.Load() {
+			// Para o amigo é um espectador só ("Fulano (celular)"), e ele não devolve
+			// o ponto a quem apontou: os outros celulares da casa recebem daqui.
+			rl.say(map[string]any{"type": "point", "x": m.X, "y": m.Y})
+			rl.tell(c, map[string]any{"type": "point", "name": rl.who, "x": m.X, "y": m.Y})
+		}
 		if m.Type == "answer" {
 			if err := pc.SetRemoteDescription(webrtc.SessionDescription{Type: webrtc.SDPTypeAnswer, SDP: m.SDP}); err != nil {
 				log.Printf("celular: resposta inválida: %v", err)
@@ -520,6 +534,7 @@ func (h *phoneHub) watch(c *phoneClient, id string) {
 // a ele: o amigo envia o vídeo uma vez só para eles.
 type relay struct {
 	id, label    string
+	who          string // como o amigo nos vê
 	video, audio *webrtc.TrackLocalStaticRTP
 	hasAudio     bool          // vale depois de ready
 	ready        chan struct{} // o amigo respondeu
@@ -532,6 +547,46 @@ type relay struct {
 	ssrc    atomic.Uint32
 	pliMu   sync.Mutex
 	lastPLI time.Time
+
+	pointing, light atomic.Bool // o amigo deixa apontar; estamos na versão leve
+
+	wsMu   sync.Mutex // protege ws (um escritor por vez) e phones
+	ws     *websocket.Conn
+	phones map[*phoneClient]struct{}
+}
+
+// say manda uma mensagem ao amigo.
+func (rl *relay) say(msg any) error {
+	rl.wsMu.Lock()
+	defer rl.wsMu.Unlock()
+	if rl.ws == nil {
+		return errors.New("sem conexão")
+	}
+	rl.ws.SetWriteDeadline(time.Now().Add(5 * time.Second))
+	return rl.ws.WriteJSON(msg)
+}
+
+func (rl *relay) add(c *phoneClient) {
+	rl.wsMu.Lock()
+	defer rl.wsMu.Unlock()
+	rl.phones[c] = struct{}{}
+}
+
+func (rl *relay) remove(c *phoneClient) {
+	rl.wsMu.Lock()
+	defer rl.wsMu.Unlock()
+	delete(rl.phones, c)
+}
+
+// tell manda uma mensagem aos celulares que assistem, menos um.
+func (rl *relay) tell(except *phoneClient, msg any) {
+	rl.wsMu.Lock()
+	defer rl.wsMu.Unlock()
+	for c := range rl.phones {
+		if c != except {
+			go c.send(msg)
+		}
+	}
 }
 
 func (h *phoneHub) join(id string) *relay {
@@ -558,9 +613,9 @@ func (h *phoneHub) join(id string) *relay {
 		return nil
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	rl := &relay{id: id, label: label(a), video: v, audio: s, ready: make(chan struct{}), done: make(chan struct{}), stop: cancel, refs: 1}
-	h.relays[id] = rl
 	who := strings.TrimSpace(h.name + " (celular)")
+	rl := &relay{id: id, label: label(a), who: who, phones: map[*phoneClient]struct{}{}, video: v, audio: s, ready: make(chan struct{}), done: make(chan struct{}), stop: cancel, refs: 1}
+	h.relays[id] = rl
 	go func() {
 		defer close(rl.done)
 		defer cancel()
@@ -619,6 +674,9 @@ func (rl *relay) run(ctx context.Context, api *webrtc.API, a Announcement, who s
 	}
 	defer pc.Close()
 	rl.pc.Store(pc)
+	rl.wsMu.Lock()
+	rl.ws = ws
+	rl.wsMu.Unlock()
 	unhook := context.AfterFunc(ctx, func() { ws.Close() })
 	defer unhook()
 
@@ -651,8 +709,14 @@ func (rl *relay) run(ctx context.Context, api *webrtc.API, a Announcement, who s
 	})
 	for {
 		var m struct {
-			Type string `json:"type"`
-			SDP  string `json:"sdp"`
+			Type     string  `json:"type"`
+			SDP      string  `json:"sdp"`
+			Pointing bool    `json:"pointing"`
+			On       bool    `json:"on"`
+			Light    bool    `json:"light"`
+			Name     string  `json:"name"`
+			X        float64 `json:"x"`
+			Y        float64 `json:"y"`
 		}
 		if err := ws.ReadJSON(&m); err != nil {
 			return err
@@ -661,7 +725,16 @@ func (rl *relay) run(ctx context.Context, api *webrtc.API, a Announcement, who s
 		case "end":
 			rl.ended.Store(true)
 			return nil
+		case "pointing":
+			rl.pointing.Store(m.On)
+			rl.tell(nil, map[string]any{"type": "pointing", "on": m.On})
+		case "point":
+			rl.tell(nil, map[string]any{"type": "point", "name": m.Name, "x": m.X, "y": m.Y})
+		case "lane":
+			rl.light.Store(m.Light)
+			rl.tell(nil, map[string]any{"type": "lane", "light": m.Light})
 		case "offer":
+			rl.pointing.Store(m.Pointing)
 			if err := pc.SetRemoteDescription(webrtc.SessionDescription{Type: webrtc.SDPTypeOffer, SDP: m.SDP}); err != nil {
 				return err
 			}
@@ -677,7 +750,7 @@ func (rl *relay) run(ctx context.Context, api *webrtc.API, a Announcement, who s
 			case <-gather:
 			case <-time.After(3 * time.Second):
 			}
-			if err := ws.WriteJSON(map[string]string{"type": "answer", "sdp": pc.LocalDescription().SDP}); err != nil {
+			if err := rl.say(map[string]any{"type": "answer", "sdp": pc.LocalDescription().SDP}); err != nil {
 				return err
 			}
 			rl.hasAudio = bytes.Contains([]byte(m.SDP), []byte("m=audio"))

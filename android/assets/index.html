@@ -73,16 +73,19 @@
   <video id="video" autoplay playsinline muted></video>
   <audio id="audio" autoplay></audio>
   <div id="status"><div class="spin"></div><span id="status-text"></span></div>
+  <div id="light" hidden>Conexão fraca: recebendo uma versão mais leve</div>
   <div id="ctl">
     <div class="top"><button id="btn-back" class="ico" aria-label="Voltar"><svg viewBox="0 0 24 24"><path d="M20 11H7.8l5.6-5.6L12 4l-8 8 8 8 1.4-1.4L7.8 13H20z"/></svg></button>
       <div class="who"><b id="w-name"></b><span id="w-title"></span></div><span id="w-info"></span></div>
     <div class="bottom">
       <button id="btn-mute" class="ico" aria-label="Som"><svg viewBox="0 0 24 24"><path class="on" d="M3 9v6h4l5 5V4L7 9zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/><path class="off" d="M3 9v6h4l5 5V4L7 9zm18.4.6L20 8.2l-2.4 2.4-2.4-2.4-1.4 1.4 2.4 2.4-2.4 2.4 1.4 1.4 2.4-2.4 2.4 2.4 1.4-1.4-2.4-2.4z"/></svg></button>
       <span class="grow"></span>
+      <button id="btn-point" class="ico" aria-label="Apontar na tela" hidden><svg viewBox="0 0 24 24"><path d="M11 2h2v3.1a7 7 0 0 1 5.9 5.9H22v2h-3.1a7 7 0 0 1-5.9 5.9V22h-2v-3.1A7 7 0 0 1 5.1 13H2v-2h3.1A7 7 0 0 1 11 5.1zm1 5a5 5 0 1 0 0 10 5 5 0 0 0 0-10zm0 3a2 2 0 1 1 0 4 2 2 0 0 1 0-4z"/></svg></button>
       <button id="btn-pip" class="ico" aria-label="Janela flutuante"><svg viewBox="0 0 24 24"><path d="M19 11h-8v6h8zm4 8V5a2 2 0 0 0-2-2H3a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h18a2 2 0 0 0 2-2zm-2 0H3V5h18z"/></svg></button>
       <button id="btn-full" class="ico" aria-label="Tela cheia"><svg viewBox="0 0 24 24"><path d="M5 14H3v7h7v-2H5zm-2-4h2V5h5V3H3zm16 9h-5v2h7v-7h-2zM14 3v2h5v5h2V3z"/></svg></button>
     </div>
   </div>
+  <div id="pointing" hidden><span>Toque no vídeo para apontar</span><button id="btn-point-off" class="btn small">Parar</button></div>
 </div>
 <script src="app.js"></script>
 </body>
