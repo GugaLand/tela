@@ -451,6 +451,10 @@ function startBroadcast(opts, restart = false) {
     '-parent-pid', String(process.pid),
     '-audio-exclude', (config.audioExclude || []).join(',')];
   if (config.encoder) args.push('-encoder', config.encoder);
+  // A internet não aguentou a imagem mais nítida duas vezes: por um dia, só
+  // tenta com menos dados que aquilo.
+  const bad = config.boostBad;
+  if (bad && bad.kbps > 0 && Date.now() - bad.at < 24 * 3600e3) args.push('-boost-max', String(bad.kbps - 1));
   if (!app.isPackaged && process.env.TELA_PORT) args.push('-port', process.env.TELA_PORT); // só testes
   if (!app.isPackaged && process.env.TELA_TEST_IP) args.push('-ip', process.env.TELA_TEST_IP); // teste sem aparecer para os amigos
   if (opts.kind === 'window') args.push('-hwnd', String(opts.hwnd));
@@ -465,6 +469,7 @@ function startBroadcast(opts, restart = false) {
     if (ev.event === 'ready') broadcastInfo = { ...broadcastInfo, starting: false, live: true, hardware: ev.hardware, ips: ev.ips, port: ev.port, id: liveId };
     else if (ev.event === 'viewers') broadcastInfo = { ...broadcastInfo, viewers: ev.count, viewerNames: ev.names || [], viewerLight: ev.light || [] };
     else if (ev.event === 'point') { showPointer(ev); return; }
+    else if (ev.event === 'boost_bad') { config.boostBad = { at: Date.now(), kbps: ev.kbps }; saveConfig(); return; }
     else if (ev.event === 'quality') broadcastInfo = { ...broadcastInfo, reduced: ev.reduced, reason: ev.reason };
     else if (ev.event === 'error') { broadcastInfo = { ...broadcastInfo, error: ev.code }; log('transmissão: erro', ev.code, ev.detail || ''); }
     else return;

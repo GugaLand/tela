@@ -17,6 +17,9 @@ var (
 	procGetWindowThreadPID    = user32.NewProc("GetWindowThreadProcessId")
 	procGetClassNameW         = user32.NewProc("GetClassNameW")
 	procEnumChildWindows      = user32.NewProc("EnumChildWindows")
+	procGetForegroundWindow   = user32.NewProc("GetForegroundWindow")
+
+	procSHQueryUserNotificationState = windows.NewLazySystemDLL("shell32.dll").NewProc("SHQueryUserNotificationState")
 )
 
 const dwmwaExtendedFrameBounds = 9
@@ -46,6 +49,28 @@ func windowSize(hwnd uintptr) (int, int, bool) {
 	}
 	w, h := int(r.Right-r.Left), int(r.Bottom-r.Top)
 	return w, h, w > 0 && h > 0
+}
+
+// foreground diz qual programa está na frente e se ele está em tela cheia
+// exclusiva (é quando a captura do Windows mais sofre). Para o registro: uma
+// pausa na área de trabalho é só tela parada; no meio de um jogo, é travada.
+func foreground() string {
+	h, _, _ := procGetForegroundWindow.Call()
+	if h == 0 {
+		return "nada"
+	}
+	var pid uint32
+	procGetWindowThreadPID.Call(h, uintptr(unsafe.Pointer(&pid)))
+	name := filepath.Base(processPath(pid))
+	if name == "." {
+		name = "?"
+	}
+	var st uint32
+	const runningD3DFullScreen = 3
+	if r, _, _ := procSHQueryUserNotificationState.Call(uintptr(unsafe.Pointer(&st))); r == 0 && st == runningD3DFullScreen {
+		name += " (tela cheia exclusiva)"
+	}
+	return name
 }
 
 // windowPID devolve o processo dono da janela (usado no áudio por aplicativo).

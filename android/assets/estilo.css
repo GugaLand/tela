@@ -68,8 +68,12 @@ select { width: 100%; background: var(--field); color: var(--text); border: 1px 
 
 /* Apontar na tela do amigo (a marquinha é igual à do PC: app/src/renderer/apontar.css). */
 #light { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); padding: 5px 12px; border-radius: 99px; background: #000b; color: #f0c674; font-size: 13px; white-space: nowrap; pointer-events: none; }
-#pointing { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; padding: 6px 6px 6px 16px; border-radius: 16px; background: #000c; font-size: 14px; white-space: nowrap; z-index: 6; }
-.pip #pointing, .pip #light { display: none; }
+/* Apontando: o aviso some sozinho e não recebe toque; só o X recebe (placeStop, no app.js). */
+#point-hint { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); padding: 7px 16px; border-radius: 99px; background: #000c; font-size: 14px; white-space: nowrap; z-index: 6; pointer-events: none; animation: hint-out 3s ease-in forwards; }
+@keyframes hint-out { 0%, 80% { opacity: 1; } to { opacity: 0; } }
+#btn-point-off { position: absolute; width: 44px; height: 44px; padding: 0; border: 1px solid #fff5; border-radius: 50%; background: #0009; display: grid; place-items: center; z-index: 6; }
+#btn-point-off svg { width: 22px; height: 22px; fill: #fff; }
+.pip #point-hint, .pip #btn-point-off, .pip #light { display: none; }
 .mark { position: absolute; width: 0; height: 0; pointer-events: none; z-index: 5; animation: mark-out 2.4s ease-in forwards; --c: #ff2e88; }
 .mark i { position: absolute; left: -17px; top: -17px; width: 34px; height: 34px; border-radius: 50%; border: 4px solid var(--c); box-shadow: 0 0 0 2px rgba(0,0,0,.55), inset 0 0 0 2px rgba(0,0,0,.35); animation: mark-in .8s ease-out 2; }
 .mark i::after { content: ''; position: absolute; inset: 9px; border-radius: 50%; background: var(--c); }

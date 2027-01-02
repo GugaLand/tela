@@ -1,6 +1,7 @@
 package main
 
 import (
+	"sync"
 	"syscall"
 	"unsafe"
 
@@ -44,26 +45,37 @@ func init() {
 	}
 }
 
+// Um callback só para o processo inteiro: o Go nunca libera os que cria e, com
+// 2000, derruba o programa (esta lista é lida a cada clique de "apontar").
+var (
+	monMu   sync.Mutex
+	monList []Monitor
+	monCB   = sync.OnceValue(func() uintptr { return syscall.NewCallback(monitorFound) })
+)
+
+func monitorFound(hmon, hdc, lprc, lparam uintptr) uintptr {
+	var mi monitorInfoEx
+	mi.CbSize = uint32(unsafe.Sizeof(mi))
+	r, _, _ := procGetMonitorInfoW.Call(hmon, uintptr(unsafe.Pointer(&mi)))
+	if r != 0 {
+		monList = append(monList, Monitor{
+			Index:   len(monList),
+			Handle:  hmon,
+			Name:    windows.UTF16ToString(mi.SzDevice[:]),
+			X:       int(mi.RcMonitor.Left),
+			Y:       int(mi.RcMonitor.Top),
+			Width:   int(mi.RcMonitor.Right - mi.RcMonitor.Left),
+			Height:  int(mi.RcMonitor.Bottom - mi.RcMonitor.Top),
+			Primary: mi.DwFlags&1 != 0,
+		})
+	}
+	return 1
+}
+
 func listMonitors() []Monitor {
-	var mons []Monitor
-	cb := syscall.NewCallback(func(hmon, hdc, lprc, lparam uintptr) uintptr {
-		var mi monitorInfoEx
-		mi.CbSize = uint32(unsafe.Sizeof(mi))
-		r, _, _ := procGetMonitorInfoW.Call(hmon, uintptr(unsafe.Pointer(&mi)))
-		if r != 0 {
-			mons = append(mons, Monitor{
-				Index:   len(mons),
-				Handle:  hmon,
-				Name:    windows.UTF16ToString(mi.SzDevice[:]),
-				X:       int(mi.RcMonitor.Left),
-				Y:       int(mi.RcMonitor.Top),
-				Width:   int(mi.RcMonitor.Right - mi.RcMonitor.Left),
-				Height:  int(mi.RcMonitor.Bottom - mi.RcMonitor.Top),
-				Primary: mi.DwFlags&1 != 0,
-			})
-		}
-		return 1
-	})
-	procEnumDisplayMonitors.Call(0, 0, cb, 0)
-	return mons
+	monMu.Lock()
+	defer monMu.Unlock()
+	monList = nil
+	procEnumDisplayMonitors.Call(0, 0, monCB(), 0)
+	return monList
 }

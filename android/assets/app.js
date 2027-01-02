@@ -312,9 +312,25 @@ let canPoint = false, pointMode = false;
 function renderPoint() {
   if (!s || !canPoint) pointMode = false;
   $('#btn-point').hidden = !canPoint;
-  $('#pointing').hidden = !pointMode;
+  $('#point-hint').hidden = $('#btn-point-off').hidden = !pointMode;
   $('#ctl').hidden = pointMode; // os botões não cobrem o vídeo enquanto aponta
+  if (pointMode) placeStop();
 }
+// O X de sair fica na faixa preta, fora do vídeo. Se não há faixa onde ele caiba,
+// fica num canto de cima e foge para o outro quando se aponta daquele lado:
+// assim nenhum pedaço do vídeo fica sem poder apontar.
+const STOP = 44;
+let stopLeft = false;
+function placeStop() {
+  const b = videoBox(), w = video.clientWidth, h = video.clientHeight;
+  let x = stopLeft ? 10 : w - STOP - 10, y = 10;
+  if (b.x >= STOP) { x = w - b.x + (b.x - STOP) / 2; y = Math.min(24, h - STOP); }
+  else if (b.y >= STOP) { x = (w - STOP) / 2; y = h - b.y + (b.y - STOP) / 2; }
+  $('#btn-point-off').style.left = `${x}px`;
+  $('#btn-point-off').style.top = `${y}px`;
+}
+addEventListener('resize', () => { if (pointMode) placeStop(); });
+video.addEventListener('resize', () => { if (pointMode) placeStop(); });
 $('#btn-point').onclick = () => { pointMode = true; renderPoint(); };
 $('#btn-point-off').onclick = () => { pointMode = false; renderPoint(); showCtl(); };
 // Mesma cor para a mesma pessoa em todo lugar (igual ao apontar.js do PC).
@@ -354,6 +370,8 @@ video.addEventListener('click', (e) => {
   if (x < 0 || x > 1 || y < 0 || y > 1) return;
   s.ws.send(JSON.stringify({ type: 'point', x, y }));
   drawMark(`${pc.name} (celular)`, x, y);
+  stopLeft = e.clientX - r.left > video.clientWidth / 2;
+  placeStop();
 });
 
 // ---------- janela flutuante ----------

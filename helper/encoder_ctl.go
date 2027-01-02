@@ -37,14 +37,15 @@ type encoderCtl struct {
 	// e reinícios do ffmpeg desde a última leitura
 	diagLag               float64
 	diagKeyReqs, diagRest int
+	diagGap               time.Duration // maior pausa entre dois quadros
 }
 
 // takeDiag devolve e zera os números do registro.
-func (c *encoderCtl) takeDiag() (lag float64, keyReqs, restarts int) {
+func (c *encoderCtl) takeDiag() (lag float64, gap time.Duration, keyReqs, restarts int) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	lag, keyReqs, restarts = c.diagLag, c.diagKeyReqs, c.diagRest
-	c.diagLag, c.diagKeyReqs, c.diagRest = 0, 0, 0
+	lag, gap, keyReqs, restarts = c.diagLag, c.diagGap, c.diagKeyReqs, c.diagRest
+	c.diagLag, c.diagGap, c.diagKeyReqs, c.diagRest = 0, 0, 0, 0
 	return
 }
 
@@ -226,6 +227,7 @@ func (c *encoderCtl) onAU(g int, au []byte, fps int) {
 		dur = time.Second / time.Duration(fps)
 	}
 	c.lastWrite = now
+	c.diagGap = max(c.diagGap, dur)
 	if hasIDR(au) {
 		c.lastIDR = now
 	}

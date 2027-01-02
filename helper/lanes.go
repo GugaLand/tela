@@ -185,6 +185,14 @@ func (s *splitter) tick(hs []ViewerHealth, now time.Time) {
 		}
 	}
 
+	// Antes de culpar a internet de alguém, tira os dados a mais da imagem nítida.
+	if s.qMain.boostTick(onMain, boostCalm(hs), now) {
+		for i := range onMain {
+			onMain[i].Congested = false
+			onMain[i].v.badTicks = 0
+		}
+	}
+
 	// Minoria com problema: vai para a leve, e a normal não muda. Maioria com
 	// problema: o limite é a internet de quem transmite, e a normal baixa.
 	bad := 0

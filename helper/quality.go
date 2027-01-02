@@ -100,6 +100,8 @@ type QualityCtl struct {
 	lastLag   float64
 	fake      fakeCond
 	started   time.Time
+
+	boost boostState // imagem mais nítida (ver boost.go)
 }
 
 func newQualityCtl(ladder []Rung, apply func(Rung, int, string)) *QualityCtl {
@@ -152,7 +154,7 @@ func (q *QualityCtl) Tick(viewers []ViewerHealth) {
 			congested++
 		}
 	}
-	if q.fake.active("TELA_FAKE_CONGESTION", q.started) && len(viewers) > 0 {
+	if q.fake.active("TELA_FAKE_CONGESTION", q.started) && len(viewers) > 0 && !now.Before(q.boost.settle) {
 		congested = len(viewers)
 	}
 	// Só a rede de quem transmite (ou a maioria) justifica baixar para todos.
@@ -208,6 +210,7 @@ func (q *QualityCtl) set(level int, reason string, now time.Time) {
 	q.level = level
 	q.reason = reason
 	r := q.ladder[level]
+	q.boost.on = false
 	log.Printf("qualidade: %s -> %s (degrau %d, motivo %q)", old, r, level, reason)
 	if q.apply != nil {
 		go q.apply(r, level, reason)
@@ -223,6 +226,8 @@ func (q *QualityCtl) SetLadder(l []Rung) {
 	q.ladder = l
 	q.level = 0
 	q.reason = ""
+	q.boost.on = false
+	q.boost.n = 0 // conta de novo os segundos bons
 	q.overload = 0
 	q.lastLag = 0
 	q.cleanFrom = now

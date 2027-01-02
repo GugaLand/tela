@@ -17,6 +17,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"golang.org/x/sys/windows"
 )
 
 const (
@@ -228,13 +230,15 @@ func serve(fs *flag.FlagSet, args []string, port *int, ipFlag *string, watchStdi
 		parentPID  = fs.Uint("parent-pid", 0, "processo do app Tela (excluído do áudio, com filhos)")
 		audioPID   = fs.Uint("audio-pid", 0, "(testes) captura o áudio só deste processo")
 		pointing   = fs.Bool("point", false, "quem assiste pode apontar na tela")
+		boostMax   = fs.Int("boost-max", boostMaxSum, "maior envio somado (kbps) com a imagem mais nítida; 0 desliga")
 		idFlag     = fs.String("id", "", "identificador da transmissão (o app mantém o mesmo ao reiniciar)")
 	)
 	fs.Parse(args)
 
-	// Prioridade normal: o helper usa ~1–3% de um núcleo, mas o envio do vídeo
-	// precisa ser pontual; com prioridade baixa, um jogo pesado fazia a imagem
-	// engasgar para quem assiste. (O x264, que pesa, continua com prioridade baixa.)
+	// Prioridade acima do normal: o helper usa ~1–3% de um núcleo, mas o envio do
+	// vídeo precisa ser pontual; com um jogo lotando o processador, a imagem saía
+	// em trancos para quem assiste. (O x264, que pesa, continua com prioridade baixa.)
+	_ = windows.SetPriorityClass(windows.CurrentProcess(), windows.ABOVE_NORMAL_PRIORITY_CLASS)
 
 	ff := *ffmpegPath
 	if ff == "" {
@@ -342,6 +346,10 @@ func serve(fs *flag.FlagSet, args []string, port *int, ipFlag *string, watchStdi
 	if !spec.Hardware {
 		ctl.onLag = q.EncoderLag
 	}
+	if spec.Hardware {
+		q.boost.max = *boostMax
+	}
+	q.boost.onBad = func(kbps int) { emit("boost_bad", map[string]any{"kbps": kbps}) }
 	log.Printf("escada de qualidade: %v", ladder)
 	split := &splitter{b: b, qMain: q, light: light, enabled: spec.Hardware,
 		qLight: newQualityCtl(ladder, func(r Rung, _ int, _ string) { light.reconfigure(r) })}
@@ -492,11 +500,11 @@ func logDiag(b *Broadcaster, ctl, light *encoderCtl, hs []ViewerHealth) {
 	if !lastDiag.at.IsZero() {
 		secs := now.Sub(lastDiag.at).Seconds()
 		p := ctl.Params()
-		lag, keyReqs, restarts := ctl.takeDiag()
+		lag, gap, keyReqs, restarts := ctl.takeDiag()
 		line := fmt.Sprintf("diagnóstico: enviando %.1f quadros/s, %.0f kbps (alvo %dx%d@%d %d kbps), fila de envio %d ms,"+
-			" atraso do encoder até %.2f s, keyframes pedidos %d, encoder reiniciado %d",
+			" atraso do encoder até %.2f s, maior pausa %.2f s, keyframes pedidos %d, encoder reiniciado %d, na frente: %s",
 			float64(frames-lastDiag.frames)/secs, float64(bytes-lastDiag.bytes)*8/secs/1000,
-			p.Width, p.Height, p.FPS, p.BitrateKbps, b.video.BacklogMs(), lag, keyReqs, restarts)
+			p.Width, p.Height, p.FPS, p.BitrateKbps, b.video.BacklogMs(), lag, gap.Seconds(), keyReqs, restarts, foreground())
 		if light.Running() {
 			line += fmt.Sprintf(" | versão leve %s, enviando %.0f kbps", light.rung(), float64(b.light.bytes.Load()-lastDiag.light)*8/secs/1000)
 		}

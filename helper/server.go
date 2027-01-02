@@ -75,7 +75,10 @@ type viewer struct {
 	badTicks int
 	goodFrom time.Time
 	upWait   time.Duration
-	pointAt  time.Time // só o handleWS dele usa
+	// ping de quando a imagem nítida ligou, e leituras seguidas bem acima dele
+	boostRTT  float64
+	boostSlow int
+	pointAt   time.Time // só o handleWS dele usa
 	// pedidos de keyframe deste espectador (ver allowKeyframe/keyframeRestarted)
 	kfMu        sync.Mutex
 	kfRestarts  []time.Time // reinícios do encoder causados por ele

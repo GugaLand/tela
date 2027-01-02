@@ -511,8 +511,18 @@ function renderPoint() {
   $('#btn-point').hidden = !can;
   $('#btn-point').classList.toggle('on', pointMode);
   $('#watch').classList.toggle('pointing', pointMode);
+  $('#point-hint').hidden = !pointMode;
 }
-$('#btn-point').addEventListener('click', () => { pointMode = !pointMode; renderPoint(); });
+function setPointMode(on) {
+  if (pointMode === on) return;
+  pointMode = on;
+  $('#add-menu').hidden = true;
+  renderPoint();
+  showBars(); // as barras voltam na hora: é assim que se vê que saiu do modo
+}
+$('#btn-point').addEventListener('click', () => setPointMode(!pointMode));
+// Apontando, as barras somem: o botão direito também sai, para quem só usa o mouse.
+$('#watch').addEventListener('contextmenu', (e) => { if (pointMode) { e.preventDefault(); setPointMode(false); } });
 
 function setTileStatus(s, text, ended) {
   s.status.querySelector('span').textContent = text || '';
@@ -594,6 +604,9 @@ function layout() {
   tilesEl.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
   tilesEl.style.gridTemplateRows = `repeat(${rows}, 1fr)`;
   tilesEl.classList.toggle('single', n === 1);
+  // Sobrou uma só: as barras passam a sumir enquanto aponta. Sai do modo, para
+  // elas não desaparecerem sozinhas.
+  if (n === 1 && $('#watch').classList.contains('multi')) setPointMode(false);
   $('#watch').classList.toggle('multi', n > 1);
   $('#watch-single').hidden = n !== 1;
   $('#watch-multi').hidden = n === 1;
@@ -809,7 +822,7 @@ document.addEventListener('keydown', (e) => {
   const typing = document.activeElement && ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName);
   if (e.key === 'Escape') {
     if (!$('#add-menu').hidden) $('#add-menu').hidden = true;
-    else if (pointMode) { pointMode = false; renderPoint(); }
+    else if (pointMode) setPointMode(false);
     else if (document.body.classList.contains('fullscreen')) window.tela.setFullscreen(false);
     else if (isWatching()) stopWatching();
     else $$('.modal-back').forEach((m) => { m.hidden = true; });
@@ -854,6 +867,7 @@ function openPipWindow() {
   d.body.append(pip.video, close);
   pip.win = w;
   pip.active = true;
+  setPointMode(false);
 }
 
 function closePip() {
@@ -1202,11 +1216,12 @@ setInterval(async () => {
 
 // esconde os controles quando o mouse fica parado
 let idleTimer = null;
-$('#watch').addEventListener('mousemove', () => {
+function showBars() {
   $('#watch').classList.remove('idle');
   clearTimeout(idleTimer);
   idleTimer = setTimeout(() => { if ($('#add-menu').hidden) $('#watch').classList.add('idle'); }, 2500);
-});
+}
+$('#watch').addEventListener('mousemove', showBars);
 
 // ---------- Tema ----------
 // Todos menos "classic" usam o theme.css; "classic" desliga o theme.css e fica

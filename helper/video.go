@@ -178,15 +178,16 @@ func ffmpegArgs(spec *encoderSpec, p VideoParams, probe bool) []string {
 }
 
 // hiddenProc esconde a janela do ffmpeg. Prioridade:
-//   - encoder na placa de vídeo: NORMAL. Ele usa pouquíssimo processador, mas
-//     precisa ser atendido na hora; com prioridade baixa, um jogo pesado o
-//     deixava esperando e a imagem engasgava.
+//   - encoder na placa de vídeo: ACIMA DO NORMAL. Ele usa pouquíssimo
+//     processador, mas precisa ser atendido na hora. Com o processador lotado
+//     por um jogo, em prioridade normal os quadros saíam em trancos (pausas de
+//     até 160 ms); assim, a maior pausa ficou em ~30 ms.
 //   - x264 (sem placa): ABAIXO DO NORMAL, porque ele pesa no processador e o
 //     jogo tem que vir primeiro.
 func hiddenProc(lowPriority bool) *syscall.SysProcAttr {
-	flags := uint32(windows.CREATE_NO_WINDOW)
+	flags := uint32(windows.CREATE_NO_WINDOW | windows.ABOVE_NORMAL_PRIORITY_CLASS)
 	if lowPriority {
-		flags |= windows.BELOW_NORMAL_PRIORITY_CLASS
+		flags = windows.CREATE_NO_WINDOW | windows.BELOW_NORMAL_PRIORITY_CLASS
 	}
 	return &syscall.SysProcAttr{HideWindow: true, CreationFlags: flags}
 }
