@@ -5,6 +5,8 @@ import android.content.Intent;
 import android.content.pm.PackageInstaller;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.Settings;
 
 import org.json.JSONArray;
@@ -34,6 +36,13 @@ final class Updater {
     private String url, version, digest;
     private long size;
     private boolean busy, waitingPermission;
+
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private File apk; // baixado, à espera do instalador
+    private volatile int session = -1; // a instalação atual; respostas das outras não contam
+    private volatile boolean asked; // o Android já mostrou a pergunta desta instalação
+    private Intent question; // a pergunta que chegou com o app fora da tela
+    private boolean retried;
 
     Updater(MainActivity app) {
         this.app = app;
@@ -90,26 +99,38 @@ final class Updater {
         synchronized (this) {
             if (busy || url == null) return;
             busy = true;
+            retried = false;
         }
         new Thread(() -> {
-            File apk = new File(app.getCacheDir(), "Tela.apk");
             try {
-                download(apk);
-                commit(apk);
-            } catch (Exception e) {
-                Report.log("atualização: falhou" + ": " + e);
-                fail("update-progress", "Não deu para atualizar: " + e.getMessage());
-            } finally {
-                apk.delete();
-                synchronized (this) {
-                    busy = false;
+                apk = new File(app.getCacheDir(), "Tela.apk");
+                try {
+                    download(apk);
+                } catch (IOException e) {
+                    Report.log("atualização: baixando de novo: " + e);
+                    Thread.sleep(1500);
+                    download(apk);
                 }
+                try {
+                    commit(false);
+                } catch (Exception e) {
+                    retry("" + e);
+                }
+            } catch (Exception e) {
+                finish("Não deu para atualizar: " + e.getMessage());
             }
         }).start();
     }
 
     /** Voltou das configurações do Android: se liberou, segue de onde parou. */
     void onResume() {
+        if (question != null) {
+            showQuestion();
+        } else if (asked && session != -1) {
+            // Voltou da pergunta do instalador. Se confirmou, o Android fecha o Tela ao
+            // terminar; se não, nem todo celular avisa, e o botão tem que voltar.
+            watch(session, 20000, 15, () -> finish("A atualização não terminou."));
+        }
         if (!waitingPermission) return;
         waitingPermission = false;
         if (app.getPackageManager().canRequestPackageInstalls()) install();
@@ -130,13 +151,25 @@ final class Updater {
         }
     }
 
-    private void commit(File apk) throws IOException {
+    /**
+     * Entrega o arquivo ao instalador. Do Android 12 em diante, atualizar a si
+     * mesmo pode dispensar a pergunta (ask falso), mas nem todo celular aceita:
+     * em Xiaomi a instalação falhava, e só dava certo tocando em Atualizar outra
+     * vez, porque o Android volta a perguntar se a tentativa se repete em 30 s.
+     */
+    private void commit(boolean ask) throws IOException {
         PackageInstaller pi = app.getPackageManager().getPackageInstaller();
         PackageInstaller.SessionParams p = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
         p.setAppPackageName(app.getPackageName());
-        // Do Android 12 em diante, atualizar a si mesmo pode dispensar a pergunta.
-        if (Build.VERSION.SDK_INT >= 31) p.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);
+        if (Build.VERSION.SDK_INT >= 31) {
+            p.setRequireUserAction(ask ? PackageInstaller.SessionParams.USER_ACTION_REQUIRED
+                    : PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);
+        }
         int id = pi.createSession(p);
+        synchronized (this) {
+            session = id;
+            asked = false;
+        }
         try (PackageInstaller.Session s = pi.openSession(id)) {
             try (InputStream in = new FileInputStream(apk); OutputStream out = s.openWrite("Tela.apk", 0, apk.length())) {
                 copy(in, out, null, 0);
@@ -145,22 +178,90 @@ final class Updater {
             Intent i = new Intent(app, InstallReceiver.class);
             InstallReceiver.updater = this;
             int flags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);
+            Report.log("atualização: instalando " + version + (ask ? ", com pergunta" : ", sem pergunta"));
+            send("update-progress", "installing", true);
             s.commit(PendingIntent.getBroadcast(app, id, i, flags).getIntentSender());
         }
-        send("update-progress", "installing", true);
+        if (!ask) watch(id, 60000, 5, () -> {
+            if (!asked) retry("o instalador não respondeu");
+        });
+    }
+
+    /** Daqui a ms, desiste desta instalação, a não ser que o Android ainda esteja trabalhando nela. */
+    private void watch(int id, long ms, int more, Runnable giveUp) {
+        main.postDelayed(() -> {
+            if (session != id) return;
+            PackageInstaller.SessionInfo s = app.getPackageManager().getPackageInstaller().getSessionInfo(id);
+            if (more > 0 && s != null && s.isActive()) watch(id, ms, more - 1, giveUp);
+            else giveUp.run();
+        }, ms);
+    }
+
+    private void showQuestion() {
+        Intent q = question;
+        question = null;
+        app.startActivity(q);
+    }
+
+    /** A instalação falhou sem a pessoa ter cancelado: tenta mais uma vez, perguntando. */
+    private void retry(String why) {
+        int old;
+        synchronized (this) {
+            if (retried) return;
+            retried = true;
+            old = session;
+            session = -1;
+            question = null;
+        }
+        Report.log("atualização: a primeira tentativa falhou (" + why + "); tentando com pergunta");
+        new Thread(() -> {
+            try {
+                app.getPackageManager().getPackageInstaller().abandonSession(old);
+            } catch (Exception ignored) {
+                // já tinha terminado
+            }
+            try {
+                commit(true);
+            } catch (Exception e) {
+                finish("Não deu para atualizar: " + e.getMessage());
+            }
+        }).start();
+    }
+
+    /** Acabou. Com mensagem, a página mostra o erro e o botão volta. */
+    private void finish(String error) {
+        synchronized (this) {
+            session = -1;
+            asked = false;
+            question = null;
+            busy = false;
+        }
+        if (apk != null) apk.delete();
+        if (error == null) return;
+        Report.log("atualização: falhou: " + error);
+        fail("update-progress", error);
     }
 
     /** Resposta do instalador (InstallReceiver). */
     void onStatus(Intent i) {
         int st = i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
+        if (i.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, session) != session) return; // de uma tentativa abandonada
         if (st == PackageInstaller.STATUS_PENDING_USER_ACTION) {
-            Intent ask = i.getParcelableExtra(Intent.EXTRA_INTENT);
-            if (ask != null) app.startActivity(ask);
-        } else if (st != PackageInstaller.STATUS_SUCCESS) {
-            Report.log("atualização: instalador: " + st + " " + i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE));
-            fail("update-progress", st == PackageInstaller.STATUS_FAILURE_ABORTED ? "Atualização cancelada."
-                    : "O Android não aceitou a atualização (" + st + ").");
+            asked = true;
+            send("update-progress", "ask", true);
+            question = i.getParcelableExtra(Intent.EXTRA_INTENT);
+            if (question != null && app.visible()) showQuestion(); // senão, quando voltar (onResume)
+            return;
         }
+        if (st == PackageInstaller.STATUS_SUCCESS) {
+            finish(null);
+            return;
+        }
+        String why = st + " " + i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
+        Report.log("atualização: instalador: " + why);
+        boolean cancelled = asked && st == PackageInstaller.STATUS_FAILURE_ABORTED;
+        if (!cancelled && !retried) retry(why);
+        else finish(cancelled ? "Atualização cancelada." : "O Android não aceitou a atualização (" + st + ").");
     }
 
     private HttpURLConnection open(String u) throws IOException {

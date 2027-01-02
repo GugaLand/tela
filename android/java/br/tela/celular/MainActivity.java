@@ -85,6 +85,11 @@ public class MainActivity extends Activity {
         web.loadUrl("file:///android_asset/index.html");
     }
 
+    /** O app está na tela? Fora dela, o Android não deixa abrir outra por cima. */
+    boolean visible() {
+        return started;
+    }
+
     /** Manda um aviso para a página: fromApp(tipo, dados). */
     void toPage(String type, JSONObject data) {
         String js = "window.fromApp && fromApp(" + JSONObject.quote(type) + "," + (data == null ? "{}" : data) + ")";

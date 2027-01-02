@@ -441,7 +441,7 @@ window.fromApp = (type, d) => {
     const b = $('#btn-update');
     b.disabled = !d.error;
     if (d.error) { $('#update-text').textContent = d.error; b.textContent = 'Tentar de novo'; b.hidden = false; }
-    else { b.hidden = true; $('#update-text').textContent = d.installing ? 'Instalando… o Tela fecha sozinho; é só abrir de novo.' : `Baixando… ${d.pct}%`; }
+    else { b.hidden = true; $('#update-text').textContent = d.ask ? 'Confirme no aviso do Android. O Tela fecha sozinho; é só abrir de novo.' : d.installing ? 'Instalando… o Tela fecha sozinho; é só abrir de novo.' : `Baixando… ${d.pct}%`; }
   }
 };
 // ---------- configurações ----------
